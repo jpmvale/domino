@@ -242,7 +242,10 @@ export function createHttpApp(options: HttpOptions): Hono<{ Bindings: HttpBindin
 
     const nonce = c.get('nonce' as never) as unknown as string;
     let html = readFileSync(caminhoDe(clientPath, 'index.html'), 'utf8')
-      .replaceAll('<script type="module"', `<script type="module" nonce="${nonce}"`);
+      .replaceAll('<script type="module"', `<script type="module" nonce="${nonce}"`)
+      // O script das métricas (pulso) não é módulo do build, então a troca acima não o
+      // pega. Sem nonce o CSP o recusa em silêncio e o app só deixa de ser contado.
+      .replaceAll('<script defer src="/p.js"', `<script defer nonce="${nonce}" src="/p.js"`);
     html = trocarMeta(html, 'og:image', `${origemPublica(c)}/og.png`);
 
     const convite = /^\/j\/([^/]+)$/.exec(caminho);

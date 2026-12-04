@@ -17,6 +17,12 @@
 <meta property="og:image" content="/og.png">
 <meta property="og:locale" content="pt_BR">
 <meta name="twitter:card" content="summary_large_image">
+<!--
+  Métricas de acesso (pulso, o Umami da VPS). O Caddy serve /p.js e a coleta em /api/p nesta
+  mesma origem, por isso a CSP não precisa de nada novo. `data-exclude-search`: query string
+  (convite, token de link) não vai para as métricas.
+-->
+<script defer src="/p.js" data-website-id="8be050a5-3fc5-4ea5-83f8-a9d4e0cc0240" data-domains="domino.imp-software.cloud" data-exclude-search="true"></script>
 </head>
 <body>
 <div id="raiz"></div>
