@@ -1,0 +1,40 @@
+/* Pedras: as fichas na mão e na mesa, os alvos e as animações delas. */
+
+:root {
+  --pedra: #f3eee2;
+  --pedra-borda: #c9c0ab;
+  --pedra-ponto: #1b1f2a;
+  --pedra-linha: #b7ad95;
+  --pedra-costas: #2b3550;
+  --alvo: #3fb98a;
+  --ponto: #e0a33a;
+}
+
+.pedra-botao {
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 8px;
+  transition: transform 120ms ease-out;
+}
+.pedra-botao:disabled { opacity: 0.45; cursor: default; }
+.pedra-botao.jogavel:not(:disabled):hover { transform: translateY(-4px); }
+.pedra-botao.selecionada { transform: translateY(-10px); }
+
+@keyframes alvo-pulsa {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+.alvo { animation: alvo-pulsa 900ms ease-in-out infinite; cursor: pointer; }
+
+/* Sem opacidade zero no começo: aba em segundo plano pausa a animação no
+   primeiro quadro, e a pedra recém-jogada sumiria da mesa. */
+@keyframes pedra-chega {
+  from { transform: scale(1.18); }
+  to { transform: scale(1); }
+}
+.pedra-nova { animation: pedra-chega 260ms ease-out; transform-box: fill-box; transform-origin: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .alvo { animation-name: none; }
+}
