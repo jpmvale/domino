@@ -1,0 +1,51 @@
+/* A tela da mesa: feltro, assentos, mão, placar e o chat ao lado. */
+
+.feltro {
+  background: radial-gradient(ellipse at center, var(--feltro-claro) 0%, var(--feltro-escuro) 100%);
+  border: 1px solid var(--linha);
+  border-radius: var(--r-lg);
+  position: relative;
+  overflow: hidden;
+}
+
+.mao {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 4px 4px;
+}
+
+@keyframes vez-pulsa {
+  0%, 100% { box-shadow: 0 0 0 2px var(--acento), 0 0 14px 2px rgba(145, 132, 217, 0.45); }
+  50% { box-shadow: 0 0 0 2px rgba(145, 132, 217, 0.4), 0 0 4px 0 rgba(145, 132, 217, 0.1); }
+}
+.na-vez { animation: vez-pulsa 1.4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .na-vez { animation-name: none; box-shadow: 0 0 0 2px var(--acento); }
+}
+
+/* A mesa abre em tela larga: feltro e chat lado a lado. */
+@media (min-width: 900px) {
+  .casca--mesa { max-width: 1080px; }
+  .mesa-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+    gap: 16px;
+  }
+  .mesa-lateral {
+    position: sticky;
+    top: 12px;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+}
+
+/* No celular o chat mora numa gaveta; no desktop, ao lado da mesa. */
+.mesa-lateral { display: none; }
+@media (min-width: 900px) {
+  .mesa-lateral { display: block; }
+  .mesa-chat-botao { display: none; }
+}
