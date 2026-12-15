@@ -1,40 +1,170 @@
 /* Pedras: as fichas na mão e na mesa, os alvos e as animações delas. */
 
 :root {
-  --pedra: #f3eee2;
+  /* Marfim: face clara, lateral mais escura (a espessura), ponto quase preto. */
+  --pedra: #f4efe2;
+  --pedra-lado: #b0a281;
   --pedra-borda: #c9c0ab;
+  --pedra-brilho: rgba(255, 255, 255, 0.85);
+  --pedra-penumbra: rgba(128, 108, 66, 0.16);
   --pedra-ponto: #1b1f2a;
   --pedra-linha: #b7ad95;
-  --pedra-costas: #2b3550;
+  --pedra-pino: #c0913f;
+  --pedra-pino-borda: #7c5a20;
+  --pedra-pino-brilho: #f6e0a0;
+  --pedra-sombra: rgba(2, 8, 18, 0.42);
+
+  /* Costas: o azul do baralho da casa, com o desenho em lilás. */
+  --pedra-costas: #34406a;
+  --pedra-costas-lado: #1a2138;
+  --pedra-costas-detalhe: #a99ff0;
+  --pedra-costas-brilho: rgba(255, 255, 255, 0.2);
+
   --alvo: #3fb98a;
+  --alvo-fundo: rgba(63, 185, 138, 0.1);
+  --alvo-fundo-vivo: rgba(63, 185, 138, 0.24);
   --ponto: #e0a33a;
 }
 
+/* A sombra e o anel de destaque passam da caixa do desenho de propósito:
+   assim acender o anel não muda o tamanho da pedra nem empurra as vizinhas. */
+.pedra { display: block; flex: none; overflow: visible; }
+.pedra-sombra { fill: var(--pedra-sombra); }
+.pedra-halo { fill: none; stroke: var(--ponto); stroke-width: 1.7; }
+.pedra-halo--largo { stroke-width: 5; opacity: 0.24; }
+
+/* ── Na mão ──────────────────────────────────────────────────────────────── */
+
 .pedra-botao {
+  position: relative;
   min-height: 0;
   padding: 0;
-  background: transparent;
   border-radius: 8px;
-  transition: transform 120ms ease-out;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--dur-media, 180ms) var(--curva-sai, ease-out),
+    filter var(--dur-media, 180ms) var(--curva-sai, ease-out);
 }
-.pedra-botao:disabled { opacity: 0.45; cursor: default; }
-.pedra-botao.jogavel:not(:disabled):hover { transform: translateY(-4px); }
-.pedra-botao.selecionada { transform: translateY(-10px); }
+/* A pedra é mais estreita que um dedo: a área de toque avança até o meio do
+   vão entre vizinhas, sem mexer no desenho. */
+.pedra-botao::before { content: ''; position: absolute; inset: -6px -4px; }
 
-@keyframes alvo-pulsa {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
+/* Fora da vez a mão só descansa: mesma pedra, sem convite ao toque. O
+   `:where` do botão base pintaria um fundo cinza atrás dela. */
+.pedra-botao:disabled { background: transparent; cursor: default; }
+/* Na vez, a pedra que não encaixa afunda e vai para a penumbra. Posição e tom
+   juntos: dá para ver sem depender de cor. É a mesma pedra com outra luz
+   (trocando as variáveis do desenho), não um véu cinza por cima: segue marfim
+   e os pontos seguem legíveis. O contêiner da mão marca a vez com
+   `data-vez="true"`. */
+[data-vez='true'] .pedra-botao:disabled {
+  --pedra: #8f8674;
+  --pedra-lado: #5b5342;
+  --pedra-brilho: rgba(255, 255, 255, 0.22);
+  --pedra-penumbra: rgba(40, 32, 14, 0.2);
+  --pedra-linha: #6f6756;
+  --pedra-ponto: #1d1f27;
+  --pedra-pino: #8d6f3a;
+  --pedra-pino-borda: #54401c;
+  --pedra-pino-brilho: #c9b27a;
+  --pedra-sombra: rgba(2, 8, 18, 0.25);
+  transform: translateY(5px);
 }
-.alvo { animation: alvo-pulsa 900ms ease-in-out infinite; cursor: pointer; }
+
+.pedra-botao.jogavel:not(:disabled) { transform: translateY(-2px); }
+@media (hover: hover) {
+  .pedra-botao:hover:not(:disabled) { background: transparent; }
+  .pedra-botao.jogavel:not(:disabled):hover { transform: translateY(-7px); }
+}
+.pedra-botao.jogavel:not(:disabled):active {
+  transform: translateY(0) scale(0.96);
+  transition-duration: 60ms;
+}
+/* Escolhida: sai da fila, com a sombra de quem está no ar. */
+.pedra-botao.selecionada,
+.pedra-botao.selecionada:not(:disabled):hover {
+  transform: translateY(-13px);
+  filter: drop-shadow(0 12px 7px rgba(0, 0, 0, 0.5));
+}
+.pedra-botao:focus-visible {
+  outline: 2px solid var(--acento-claro);
+  outline-offset: 4px;
+}
+
+/* ── Na mesa ─────────────────────────────────────────────────────────────── */
+
+/* Preenche o feltro (que é `position: relative` e tem altura própria). */
+.mesa-desenhada { position: absolute; inset: 0; }
+.mesa-desenhada > svg { display: block; }
+
+/* A vista muda de tamanho em degraus; o degrau desliza em vez de pular. */
+.mesa-camera { transition: transform 420ms var(--curva-sai, ease-out); }
+
+.mesa-vazia-contorno {
+  fill: rgba(255, 255, 255, 0.035);
+  stroke: var(--texto-fraco);
+  stroke-width: 1.5px;
+  stroke-dasharray: 6 5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.mesa-vazia-legenda {
+  fill: var(--texto-medio);
+  font-size: var(--tipo-legenda, 13px);
+  font-weight: var(--peso-medio, 500);
+  letter-spacing: 0.01em;
+}
+
+/* O alvo é o fantasma da pedra no lugar onde ela vai cair. */
+.alvo { cursor: pointer; outline: none; }
+.alvo-toque { fill: transparent; pointer-events: all; }
+.alvo-pedra { opacity: 0.72; pointer-events: none; }
+/* Com a pedra à mostra, o verde fica quase só no contorno, para não tingir a face. */
+.alvo--com-pedra { --alvo-fundo: rgba(63, 185, 138, 0.03); --alvo-fundo-vivo: rgba(63, 185, 138, 0.2); }
+.alvo-contorno {
+  fill: var(--alvo-fundo);
+  stroke: var(--alvo);
+  /* Traço em px de tela: a mesa reduzida não afina o contorno. */
+  stroke-width: 2px;
+  stroke-dasharray: 6 4;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  animation: alvo-pulsa 1100ms ease-in-out infinite;
+}
+@keyframes alvo-pulsa {
+  0%, 100% { fill: var(--alvo-fundo); stroke-opacity: 1; }
+  50% { fill: var(--alvo-fundo-vivo); stroke-opacity: 0.6; }
+}
+@media (hover: hover) {
+  .alvo:hover .alvo-contorno { fill: var(--alvo-fundo-vivo); animation: none; }
+  .alvo:hover .alvo-pedra { opacity: 0.92; }
+}
+.alvo:active .alvo-contorno { fill: var(--alvo-fundo-vivo); animation: none; }
+.alvo:focus-visible .alvo-contorno {
+  stroke: #fff;
+  stroke-width: 3px;
+  stroke-dasharray: none;
+  animation: none;
+}
 
 /* Sem opacidade zero no começo: aba em segundo plano pausa a animação no
-   primeiro quadro, e a pedra recém-jogada sumiria da mesa. */
+   primeiro quadro, e a pedra recém-jogada sumiria da mesa. Ela chega um pouco
+   maior e mais alta, como quem é pousada, e assenta. */
 @keyframes pedra-chega {
-  from { transform: scale(1.18); }
-  to { transform: scale(1); }
+  from { transform: translateY(-5px) scale(1.16); }
+  to { transform: none; }
 }
-.pedra-nova { animation: pedra-chega 260ms ease-out; transform-box: fill-box; transform-origin: center; }
+.pedra-nova {
+  animation: pedra-chega var(--dur-lenta, 260ms) var(--curva-sai, ease-out);
+  transform-box: fill-box;
+  transform-origin: center;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .alvo { animation-name: none; }
+  .alvo-contorno, .pedra-nova { animation: none; }
+  .mesa-camera, .pedra-botao { transition: none; }
 }
