@@ -1,22 +1,20 @@
-import { useEffect, useState } from 'react';
-import { LIMITS, type ChatMessage, type PublicPlayer, type RoomView } from '@domino/protocol';
-import type { MatchView, TipoDeBatida } from '@domino/rules';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { LIMITS, type ChatMessage, type RoomView } from '@domino/protocol';
 import { Avatar } from '../components/Avatar';
 import { Chat } from '../components/Chat';
 import { Gaveta } from '../components/Gaveta';
+import { IconeChat, IconeEstrela, IconeFechar, IconeMenu, IconeOlho, IconeRegras, IconeRelogio, IconeSair } from '../components/Icones';
 import { MesaDesenhada } from '../components/MesaDesenhada';
-import { CostasDaPedra, Pedra } from '../components/Pedra';
+import { Pedra } from '../components/Pedra';
+import { Assento, type Lugar } from '../components/mesa/Assento';
+import { COR_EQUIPE, narrar, nomeDaEquipe, useMedida, type Enviar } from '../components/mesa/comum';
+import { FimDaMao, FimDaPartida, Pausa } from '../components/mesa/Paineis';
+import { Placar } from '../components/mesa/Placar';
 
-type Enviar = (tipo: string, payload?: unknown) => void;
-
-const NOME_BATIDA: Record<TipoDeBatida, string> = {
-  SIMPLES: 'batida simples',
-  CARROCA: 'batida de carroça',
-  LA_E_LO: 'lá-e-lô',
-  CRUZADA: 'cruzada',
-};
-
-const COR_EQUIPE = ['var(--avatar-sky)', 'var(--avatar-orange)', 'var(--avatar-lime)', 'var(--avatar-rose)'];
+/** A partir desta largura de feltro, os vizinhos sentam no meio das bordas laterais. */
+const FELTRO_LARGO = 600;
+/** Vão entre as pedras da mão: o mesmo de `.mao` (o toque estendido da pedra conta com ele). */
+const VAO_DA_MAO = 8;
 
 function useAgora(intervalo = 250): number {
   const [agora, setAgora] = useState(Date.now());
@@ -27,10 +25,20 @@ function useAgora(intervalo = 250): number {
   return agora;
 }
 
-/** Nome de uma equipe: os apelidos, ou "Você e Fulano". */
-function nomeDaEquipe(equipe: string[], porId: Map<string, PublicPlayer>, eu: string | null): string {
-  const nomes = equipe.map((id) => (id === eu ? 'Você' : porId.get(id)?.nickname ?? 'Alguém'));
-  return nomes.join(' e ');
+/**
+ * Quanto mede cada pedra da mão e se ela ocupa uma ou duas linhas.
+ *
+ * Uma linha enquanto a pedra não ficar menor que um dedo aguenta; quem comprou
+ * muito passa a duas linhas equilibradas, com pedras um pouco menores, para a
+ * bandeja não empurrar o feltro para fora da tela.
+ */
+function medirMao(pedras: number, larguraDaBandeja: number) {
+  const util = Math.max(200, larguraDaBandeja - 16);
+  const teto = larguraDaBandeja >= 700 ? 48 : 44;
+  const cabe = (n: number) => (util - (n - 1) * VAO_DA_MAO) / Math.max(1, n);
+  if (pedras <= 1 || cabe(pedras) >= 33) return { largura: Math.floor(Math.min(teto, cabe(pedras))), porLinha: pedras, duasLinhas: false };
+  const porLinha = Math.ceil(pedras / 2);
+  return { largura: Math.floor(Math.max(28, Math.min(36, cabe(porLinha)))), porLinha, duasLinhas: true };
 }
 
 export function Mesa({
@@ -51,25 +59,28 @@ export function Mesa({
   const agora = useAgora();
   const [chatAberto, setChatAberto] = useState(false);
   const [menuAberto, setMenuAberto] = useState(false);
+  const [refFeltro, medidaFeltro] = useMedida<HTMLDivElement>();
+  const [refBandeja, medidaBandeja] = useMedida<HTMLElement>();
   const porId = new Map(sala.players.map((p) => [p.id, p]));
   const souHost = sala.hostId === eu;
   const euSentado = m.playerOrder.includes(eu);
   const minhaVez = m.vez === eu && sala.status === 'EM_PARTIDA';
   const equipeDe = (id: string) => m.equipes.findIndex((e) => e.includes(id));
   const comEquipes = m.equipes.some((e) => e.length > 1);
+  const corDe = (id: string) => (comEquipes ? COR_EQUIPE[equipeDe(id)] ?? null : null);
 
   // Quem senta onde, a partir de mim (ou do primeiro, para quem assiste).
   const base = euSentado ? m.playerOrder.indexOf(eu) : 0;
   const n = m.playerOrder.length;
   const rodados = m.playerOrder.map((_, i) => m.playerOrder[(base + i) % n]!);
   const outros = euSentado ? rodados.slice(1) : rodados;
-  // Sentido anti-horário: o próximo a jogar senta à direita.
-  const posicoes: Record<number, ('direita' | 'topo' | 'esquerda')[]> = {
-    1: ['topo'],
-    2: ['direita', 'esquerda'],
-    3: ['direita', 'topo', 'esquerda'],
-  };
+  // Sentido anti-horário: o próximo a jogar senta à direita. Quem assiste vê
+  // todos: o primeiro fica embaixo, no lugar onde estaria a própria mão.
+  const posicoes: Record<number, Lugar[]> = euSentado
+    ? { 1: ['topo'], 2: ['direita', 'esquerda'], 3: ['direita', 'topo', 'esquerda'] }
+    : { 2: ['baixo', 'topo'], 3: ['baixo', 'direita', 'esquerda'], 4: ['baixo', 'direita', 'topo', 'esquerda'] };
   const lugares = posicoes[outros.length] ?? [];
+  const sentados = outros.map((id, i) => ({ id, lugar: lugares[i] ?? 'topo' }));
 
   const legais = m.jogadasLegais;
   const jogaveis = new Set(legais.map((j) => j.tileId));
@@ -98,134 +109,129 @@ export function Mesa({
   const prazo = sala.phaseDeadline;
   const total = m.fase === 'FIM_DA_MAO' ? LIMITS.fimDaMaoMs : LIMITS.playTimeoutMs;
   const restante = prazo ? Math.max(0, prazo - agora) : 0;
-
-  const placar = (
-    <div className="linha" style={{ gap: 6, flexWrap: 'wrap' }}>
-      {m.equipes.map((e, i) => (
-        <span
-          key={i}
-          className="chip"
-          style={{ boxShadow: `inset 0 0 0 1px ${comEquipes ? COR_EQUIPE[i] : 'var(--linha)'}` }}
-          title={nomeDaEquipe(e, porId, eu)}
-        >
-          {comEquipes ? (
-            <span style={{ color: COR_EQUIPE[i], fontWeight: 600 }}>{e.includes(eu) ? 'Nós' : 'Eles'}</span>
-          ) : (
-            <Avatar avatar={porId.get(e[0]!)?.avatar ?? { emoji: '🦊', color: 'amber' }} tamanho={18} />
-          )}
-          <strong style={{ color: 'var(--texto)' }}>{m.placar[i]}</strong>
-        </span>
-      ))}
-      <span className="fraco" style={{ fontSize: 12 }}>até {m.options.meta}</span>
-    </div>
-  );
-
-  const cartaoDe = (id: string, lugar: string) => {
-    const p = porId.get(id);
-    const naVez = m.vez === id;
-    const eq = equipeDe(id);
-    return (
-      <div
-        key={id}
-        className={`cartao ${naVez ? 'na-vez' : ''}`}
-        style={{
-          padding: '6px 8px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          gap: 4,
-          minWidth: 0,
-          borderColor: comEquipes ? COR_EQUIPE[eq] : undefined,
-          gridArea: lugar,
-        }}
-      >
-        <div className="linha" style={{ gap: 6, minWidth: 0, maxWidth: '100%' }}>
-          {p && <Avatar avatar={p.avatar} tamanho={26} />}
-          <span style={{ fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {p?.nickname ?? 'saiu'}
-          </span>
-        </div>
-        <div className="linha" style={{ gap: 2, flexWrap: 'wrap', justifyContent: 'center' }} aria-label={`${m.contagem[id] ?? 0} pedras`}>
-          {Array.from({ length: Math.min(m.contagem[id] ?? 0, 12) }, (_, i) => <CostasDaPedra key={i} largura={8} />)}
-          <span className="fraco" style={{ fontSize: 11, marginLeft: 4 }}>{m.contagem[id]}</span>
-        </div>
-        <span className="fraco" style={{ fontSize: 11 }}>
-          {p?.connection === 'DESCONECTADO' ? 'caiu' : p?.bot ? 'bot' : p?.emSegundoPlano ? 'fora da tela' : comEquipes && eq === equipeDe(eu) ? 'parceiro' : naVez ? 'jogando…' : ' '}
-        </span>
-      </div>
-    );
-  };
+  const correndo = prazo !== null && prazo !== undefined && sala.status === 'EM_PARTIDA';
+  const fracao = correndo ? Math.min(1, restante / total) : null;
+  const urgente = minhaVez && correndo && restante < 8000;
 
   const fim = m.fase === 'FIM_DA_MAO' ? m.resultado : null;
   const partidaAcabou = sala.status === 'FIM_DE_PARTIDA';
+  const historico = narrar(m, porId, eu);
+
+  // Os assentos ficam por cima do feltro: a margem reserva o lugar deles, para
+  // nenhuma pedra parar embaixo. Num feltro estreito (celular em pé) todos vão
+  // para a faixa de cima — nas laterais comeriam a largura que faz a pedra
+  // ser grande. Num feltro largo, cada um na sua borda.
+  const largo = (medidaFeltro?.w ?? 0) >= FELTRO_LARGO;
+  const tem = (lugar: Lugar) => sentados.some((s) => s.lugar === lugar);
+  const noFeltro = sentados.filter((s) => s.lugar !== 'baixo');
+  const margem = largo
+    ? { topo: tem('topo') ? 62 : 12, direita: tem('direita') ? 112 : 12, esquerda: tem('esquerda') ? 112 : 12, baixo: 46 }
+    : { topo: noFeltro.length > 0 ? 60 : 12, direita: 10, esquerda: 10, baixo: 46 };
+
+  const assento = ({ id, lugar }: { id: string; lugar: Lugar }) => (
+    <Assento
+      key={id}
+      jogador={porId.get(id)}
+      lugar={lugar}
+      pedras={m.contagem[id] ?? 0}
+      naVez={m.vez === id}
+      fracao={fracao}
+      corDaEquipe={corDe(id)}
+      parceiro={comEquipes && euSentado && equipeDe(id) === equipeDe(eu)}
+      emColuna={largo && (lugar === 'esquerda' || lugar === 'direita')}
+    />
+  );
+
+  const mao = medirMao(m.minhaMao.length, medidaBandeja?.w ?? Math.min(window.innerWidth, 900) - 16);
+  const estado = minhaVez
+    ? selecionada ? 'Escolha a ponta na mesa' : m.pedraObrigatoria ? 'Comece pela maior carroça' : 'Sua vez'
+    : m.vez ? `Vez de ${porId.get(m.vez)?.nickname ?? '…'}` : fim ? 'Fim da mão' : '';
+  const silenciado = porId.get(eu)?.silenciado ?? false;
+  const enviarChat = (text: string) => enviar('chat:send', { text });
 
   return (
     <div className="mesa-layout">
-      <div className="pilha" style={{ gap: 10, minWidth: 0 }}>
-        <header className="linha" style={{ justifyContent: 'space-between', gap: 8 }}>
-          {placar}
-          <div className="linha" style={{ gap: 4 }}>
-            <button className="fantasma mesa-chat-botao" onClick={() => { setChatAberto(true); aoLerChat(); }} style={{ padding: '0 10px', position: 'relative' }} aria-label="Abrir chat">
-              💬
-              {naoLidas > 0 && (
-                <span style={{ position: 'absolute', top: 2, right: 2, minWidth: 16, height: 16, borderRadius: 8, background: 'var(--vidas)', color: '#fff', fontSize: 10, display: 'grid', placeItems: 'center' }}>
-                  {naoLidas}
-                </span>
-              )}
+      <div className="mesa-principal">
+        <header className="mesa-topo">
+          <Placar view={m} porId={porId} eu={eu} />
+          <div className="mesa-acoes">
+            <button className="fantasma botao-icone mesa-chat-botao" onClick={() => { setChatAberto(true); aoLerChat(); }} aria-label="Abrir chat">
+              <IconeChat />
+              {naoLidas > 0 && <span className="selo selo--canto">{naoLidas}</span>}
             </button>
-            <button className="fantasma" onClick={() => setMenuAberto(true)} style={{ padding: '0 10px' }} aria-label="Menu">☰</button>
+            <button className="fantasma botao-icone" onClick={() => setMenuAberto(true)} aria-label="Menu">
+              <IconeMenu />
+            </button>
           </div>
         </header>
 
-        {euSentado ? (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateAreas: n <= 2 ? '". topo ."' : '"esquerda topo direita"',
-              gridTemplateColumns: '1fr 1fr 1fr',
-              gap: 6,
-            }}
-          >
-            {outros.map((id, i) => cartaoDe(id, lugares[i] ?? 'topo'))}
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${n}, 1fr)`, gap: 6 }}>
-            {outros.map((id) => cartaoDe(id, 'auto'))}
-          </div>
-        )}
+        <div
+          ref={refFeltro}
+          className="feltro"
+          data-assentos={largo ? 'lados' : 'topo'}
+          data-no-topo={noFeltro.length}
+        >
+          <MesaDesenhada
+            mesa={m.mesa}
+            alvos={alvos}
+            aoEscolherAlvo={(endId) => selecionada && jogar(selecionada, endId)}
+            ultima={ultimaIdx}
+            selecionada={selecionada}
+            carrocasAbrem={m.options.carrocasAbrem}
+            margem={margem}
+          />
 
-        <div className="feltro" style={{ height: 'min(52dvh, 460px)', minHeight: 240 }}>
-          <MesaDesenhada mesa={m.mesa} alvos={alvos} aoEscolherAlvo={(endId) => selecionada && jogar(selecionada, endId)} ultima={ultimaIdx} />
-          <div className="linha" style={{ position: 'absolute', left: 8, bottom: 8, gap: 6 }}>
-            {m.monte > 0 && <span className="chip">monte {m.monte}</span>}
-            {m.options.modo === 'MULTIPLO_DE_5' && m.mesa.length > 0 && (
-              <span className="chip" style={{ color: m.soma % 5 === 0 ? 'var(--ponto)' : undefined }}>pontas {m.soma}</span>
-            )}
-            <span className="chip">mão {m.maoNumero}</span>
+          {noFeltro.map(assento)}
+
+          <div className="feltro-pe">
+            <div className="feltro-info">
+              {m.monte > 0 && <span className="chip"><span className="feltro-info-rotulo">monte</span> {m.monte}</span>}
+              {m.options.modo === 'MULTIPLO_DE_5' && m.mesa.length > 0 && (
+                <span className={`chip${m.soma % 5 === 0 ? ' chip--alerta feltro-info-pontua' : ''}`}>
+                  {m.soma % 5 === 0 && <IconeEstrela tamanho={13} />}
+                  <span className="feltro-info-rotulo">pontas</span> {m.soma}
+                </span>
+              )}
+            </div>
+            {historico[0] && <span key={m.log.length} className="narracao truncar">{historico[0]}</span>}
           </div>
+
           {sala.status === 'PAUSADA' && <Pausa sala={sala} eu={eu} agora={agora} enviar={enviar} porId={porId} />}
           {fim && !partidaAcabou && (
-            <FimDaMao view={m} porId={porId} eu={eu} />
+            <FimDaMao view={m} porId={porId} eu={eu} fracao={prazo ? Math.min(1, restante / total) : null} />
           )}
+          {partidaAcabou && <FimDaPartida sala={sala} m={m} eu={eu} porId={porId} souHost={souHost} enviar={enviar} aoSair={aoSair} />}
         </div>
 
-        {prazo && sala.status === 'EM_PARTIDA' && (
-          <div aria-hidden style={{ height: 4, borderRadius: 2, background: 'var(--superficie-2)', overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: `${Math.min(100, (restante / total) * 100)}%`, background: minhaVez && restante < 8000 ? 'var(--vidas)' : 'var(--acento)', transition: 'width 250ms linear' }} />
-          </div>
-        )}
-
         {euSentado && !partidaAcabou && (
-          <section className={`cartao ${minhaVez ? 'na-vez' : ''}`} style={{ padding: 8, borderColor: comEquipes ? COR_EQUIPE[equipeDe(eu)] : undefined }}>
-            <div className="linha" style={{ justifyContent: 'space-between', padding: '0 4px' }}>
-              <span style={{ fontWeight: 600, fontSize: 14 }}>
-                {minhaVez
-                  ? selecionada ? 'Escolha a ponta na mesa' : m.pedraObrigatoria ? 'Comece pela maior carroça' : 'Sua vez'
-                  : m.vez ? `Vez de ${porId.get(m.vez)?.nickname ?? '…'}` : fim ? 'Fim da mão' : ''}
+          <section
+            ref={refBandeja}
+            className={`bandeja${minhaVez ? ' bandeja--vez' : ''}${urgente ? ' bandeja--urgente' : ''}`}
+            data-vez={minhaVez ? 'true' : undefined}
+            style={comEquipes ? ({ '--equipe': COR_EQUIPE[equipeDe(eu)] } as CSSProperties) : undefined}
+          >
+            <div className="bandeja-cabeca">
+              <span className="bandeja-estado">
+                {porId.get(eu) && <Avatar avatar={porId.get(eu)!.avatar} tamanho={24} />}
+                <span className="truncar">{estado}</span>
               </span>
-              {minhaVez && <span className="fraco" style={{ fontSize: 12 }}>{Math.ceil(restante / 1000)}s</span>}
+              {minhaVez && correndo && (
+                <span className="bandeja-relogio num">
+                  <IconeRelogio tamanho={15} />
+                  {Math.ceil(restante / 1000)}s
+                </span>
+              )}
             </div>
-            <div className="mao">
+            <div className="barra-tempo bandeja-tempo" aria-hidden>
+              {fracao !== null && <span style={{ width: `${fracao * 100}%` }} />}
+            </div>
+            <div
+              className={`mao${mao.duasLinhas ? ' mao--duas' : ''}`}
+              style={{
+                '--mao-pedra': `${mao.largura}px`,
+                maxWidth: mao.duasLinhas ? mao.porLinha * (mao.largura + VAO_DA_MAO) - VAO_DA_MAO : undefined,
+              } as CSSProperties}
+            >
               {m.minhaMao.map((t) => {
                 const pode = minhaVez && jogaveis.has(t);
                 return (
@@ -236,171 +242,91 @@ export function Mesa({
                     onClick={() => tocarPedra(t)}
                     aria-pressed={selecionada === t}
                   >
-                    <Pedra tileId={t} largura={30} destaque={selecionada === t} />
+                    <Pedra tileId={t} largura={mao.largura} destaque={selecionada === t} />
                   </button>
                 );
               })}
             </div>
           </section>
         )}
-        {!euSentado && !partidaAcabou && <p className="fraco" style={{ textAlign: 'center' }}>Você está assistindo. Entra na próxima partida.</p>}
 
-        {partidaAcabou && <FimDaPartida sala={sala} m={m} eu={eu} porId={porId} souHost={souHost} enviar={enviar} aoSair={aoSair} />}
-
-        <Historico view={m} porId={porId} eu={eu} />
+        {!euSentado && !partidaAcabou && (
+          <section className="bandeja bandeja--assistindo">
+            {sentados.filter((s) => s.lugar === 'baixo').map(assento)}
+            <p className="bandeja-assistindo-texto">
+              <IconeOlho tamanho={16} />
+              <span>Você está assistindo. Entra na próxima partida.</span>
+            </p>
+          </section>
+        )}
       </div>
 
       <aside className="mesa-lateral">
-        <div className="cartao pilha mesa-chat-lateral" style={{ gap: 8 }}>
+        <div className="cartao mesa-chat-lateral">
           <span className="rotulo">conversa</span>
-          <Chat mensagens={chat} jogadores={sala.players} eu={eu} silenciado={porId.get(eu)?.silenciado ?? false} aoEnviar={(text) => enviar('chat:send', { text })} altura={360} />
+          <Chat mensagens={chat} jogadores={sala.players} eu={eu} silenciado={silenciado} aoEnviar={enviarChat} preencher />
         </div>
       </aside>
 
       {chatAberto && (
-        <Gaveta titulo="Conversa" aoFechar={() => { setChatAberto(false); aoLerChat(); }}>
-          <Chat mensagens={chat} jogadores={sala.players} eu={eu} silenciado={porId.get(eu)?.silenciado ?? false} aoEnviar={(text) => enviar('chat:send', { text })} altura={320} />
+        <Gaveta titulo="Conversa" alta aoFechar={() => { setChatAberto(false); aoLerChat(); }}>
+          <Chat mensagens={chat} jogadores={sala.players} eu={eu} silenciado={silenciado} aoEnviar={enviarChat} preencher />
         </Gaveta>
       )}
 
       {menuAberto && (
         <Gaveta titulo={`Sala ${sala.code}`} aoFechar={() => setMenuAberto(false)}>
-          <div className="pilha" style={{ gap: 10 }}>
+          <div className="menu-mesa">
             <p className="fraco">
               {m.options.modo === 'BATIDA' ? 'Batida' : 'Múltiplo de 5'} até {m.options.meta}
               {m.options.carrocasAbrem ? ' · carroças abrem' : ''}
               {comEquipes ? ' · duplas' : ''}
             </p>
-            <button className="fantasma" onClick={() => { setMenuAberto(false); aoAbrirRegras(); }}>Regras</button>
-            {souHost && !partidaAcabou && (
-              <button className="perigo" onClick={() => { setMenuAberto(false); enviar('host:endMatch'); }}>Encerrar partida</button>
+
+            <section className="menu-secao">
+              <span className="rotulo">placar · mão {m.maoNumero}</span>
+              <ul className="menu-placar">
+                {m.equipes.map((e, i) => (
+                  <li key={i} style={comEquipes ? ({ '--equipe': COR_EQUIPE[i] } as CSSProperties) : undefined}>
+                    <span className="menu-placar-avatares" aria-hidden>
+                      {e.map((id) => porId.get(id) && <Avatar key={id} avatar={porId.get(id)!.avatar} tamanho={22} />)}
+                    </span>
+                    <span className="cresce truncar">{nomeDaEquipe(e, porId, eu)}</span>
+                    <strong className="num">{m.placar[i]}</strong>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {historico.length > 0 && (
+              <section className="menu-secao">
+                <span className="rotulo">últimas jogadas</span>
+                <ol className="menu-historico">
+                  {historico.map((t, i) => <li key={i}>{t}</li>)}
+                </ol>
+              </section>
             )}
-            <button className="perigo" onClick={aoSair}>Sair da mesa</button>
-            {euSentado && !partidaAcabou && <p className="fraco" style={{ fontSize: 12 }}>Se você sair, um bot assume suas pedras e a partida segue.</p>}
+
+            <div className="menu-acoes">
+              <button className="fantasma menu-acao" onClick={() => { setMenuAberto(false); aoAbrirRegras(); }}>
+                <IconeRegras tamanho={18} />
+                Regras
+              </button>
+              {souHost && !partidaAcabou && (
+                <button className="perigo menu-acao" onClick={() => { setMenuAberto(false); enviar('host:endMatch'); }}>
+                  <IconeFechar tamanho={18} />
+                  Encerrar partida
+                </button>
+              )}
+              <button className="perigo menu-acao" onClick={aoSair}>
+                <IconeSair tamanho={18} />
+                Sair da mesa
+              </button>
+              {euSentado && !partidaAcabou && <p className="menu-nota">Se você sair, um bot assume suas pedras e a partida segue.</p>}
+            </div>
           </div>
         </Gaveta>
       )}
     </div>
-  );
-}
-
-function Pausa({ sala, eu, agora, enviar, porId }: {
-  sala: RoomView; eu: string; agora: number; enviar: Enviar; porId: Map<string, PublicPlayer>;
-}) {
-  const pausa = sala.pause!;
-  const nomes = pausa.absentPlayerIds.map((id) => porId.get(id)?.nickname ?? 'alguém').join(', ');
-  const liberada = agora >= pausa.decisionUnlockedAt;
-  const souHost = sala.hostId === eu;
-  return (
-    <div style={{ position: 'absolute', inset: 0, background: 'rgba(4,6,12,0.82)', display: 'grid', placeItems: 'center', padding: 16 }}>
-      <div className="pilha" style={{ gap: 10, textAlign: 'center', maxWidth: 320 }}>
-        <strong style={{ fontSize: 18 }}>Partida pausada</strong>
-        <p>Esperando {nomes} voltar.</p>
-        {!liberada ? (
-          <p className="fraco">Decisão liberada em {Math.ceil((pausa.decisionUnlockedAt - agora) / 1000)}s</p>
-        ) : souHost ? (
-          <div className="pilha" style={{ gap: 8 }}>
-            <button onClick={() => enviar('host:resolveAbsence', { action: 'BOT_ASSUME' })}>Um bot assume</button>
-            <button className="perigo" onClick={() => enviar('host:resolveAbsence', { action: 'ENCERRAR' })}>Encerrar partida</button>
-          </div>
-        ) : (
-          <p className="fraco">O anfitrião decide se um bot assume.</p>
-        )}
-        <p className="fraco" style={{ fontSize: 12 }}>A partida acaba sozinha em {Math.max(0, Math.ceil((pausa.hardDeadline - agora) / 60_000))} min.</p>
-      </div>
-    </div>
-  );
-}
-
-function FimDaMao({ view, porId, eu }: { view: MatchView; porId: Map<string, PublicPlayer>; eu: string }) {
-  const r = view.resultado!;
-  const nome = (id: string | null) => (id === null ? 'Ninguém' : id === eu ? 'Você' : porId.get(id)?.nickname ?? 'Alguém');
-  const titulo = r.tipo === 'BATIDA'
-    ? `${nome(r.vencedorId)} bateu${r.batida ? ` (${NOME_BATIDA[r.batida]})` : ''}`
-    : r.tipo === 'TRANCADA' ? 'Jogo trancado' : 'Fim de jogo';
-  const sub = r.pontos > 0
-    ? `+${r.pontos} ${r.pontos === 1 ? 'ponto' : 'pontos'} para ${r.equipeVencedora !== null && view.equipes[r.equipeVencedora]!.length > 1 ? 'a dupla de ' : ''}${nome(r.vencedorId)}`
-    : view.options.modo === 'MULTIPLO_DE_5' ? 'No múltiplo de 5, a mão só recomeça.' : 'Empate: ninguém pontua.';
-  return (
-    <div style={{ position: 'absolute', inset: 0, background: 'rgba(4,6,12,0.93)', overflowY: 'auto', padding: 14 }}>
-      <div className="pilha" style={{ gap: 10, alignItems: 'center', textAlign: 'center' }}>
-        <strong style={{ fontSize: 20 }}>{titulo}</strong>
-        <span style={{ color: r.pontos > 0 ? 'var(--ponto)' : 'var(--texto-fraco)' }}>{sub}</span>
-        <div className="pilha" style={{ gap: 6, width: '100%' }}>
-          {view.playerOrder.map((id) => (
-            <div key={id} className="linha" style={{ gap: 8, justifyContent: 'space-between' }}>
-              <span className="linha" style={{ gap: 6, minWidth: 0 }}>
-                {porId.get(id) && <Avatar avatar={porId.get(id)!.avatar} tamanho={22} />}
-                <span style={{ fontSize: 13 }}>{nome(id)}</span>
-              </span>
-              <span className="linha" style={{ gap: 3, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                {(r.maos[id] ?? []).map((t) => <Pedra key={t} tileId={t} largura={12} deitada />)}
-                <span className="fraco" style={{ fontSize: 12, minWidth: 24, textAlign: 'right' }}>{r.somas[id]}</span>
-              </span>
-            </div>
-          ))}
-        </div>
-        <span className="fraco" style={{ fontSize: 12 }}>A próxima mão já vem.</span>
-      </div>
-    </div>
-  );
-}
-
-function FimDaPartida({ sala, m, eu, porId, souHost, enviar, aoSair }: {
-  sala: RoomView; m: MatchView; eu: string; porId: Map<string, PublicPlayer>; souHost: boolean; enviar: Enviar; aoSair: () => void;
-}) {
-  const venci = m.vencedores?.includes(eu) ?? false;
-  const nomes = (m.vencedores ?? []).map((id) => (id === eu ? 'Você' : porId.get(id)?.nickname ?? 'Alguém'));
-  const ordem = m.equipes.map((e, i) => ({ e, i, p: m.placar[i]! })).sort((a, b) => b.p - a.p);
-  return (
-    <section className="cartao pilha" style={{ gap: 12, textAlign: 'center' }}>
-      <strong style={{ fontSize: 22 }}>
-        {m.endReason === 'META'
-          ? venci ? 'Vitória! 🎉' : `${nomes.join(' e ')} ${nomes.length > 1 ? 'venceram' : 'venceu'}`
-          : m.endReason === 'ENCERRADA_POR_AUSENCIA' ? 'Partida encerrada por ausência' : 'Partida encerrada'}
-      </strong>
-      <div className="pilha" style={{ gap: 6 }}>
-        {ordem.map(({ e, i, p }) => (
-          <div key={i} className="linha" style={{ justifyContent: 'space-between' }}>
-            <span>{nomeDaEquipe(e, porId, eu)}</span>
-            <strong>{p}</strong>
-          </div>
-        ))}
-      </div>
-      {souHost ? (
-        <div className="linha">
-          <button style={{ flex: 1 }} onClick={() => enviar('host:rematch')}>Revanche</button>
-          <button className="fantasma" onClick={() => enviar('host:toLobby')}>Arrumar a mesa</button>
-        </div>
-      ) : (
-        <p className="fraco">Esperando {porId.get(sala.hostId ?? '')?.nickname ?? 'o anfitrião'} decidir a revanche.</p>
-      )}
-      <button className="fantasma" onClick={aoSair}>Sair</button>
-    </section>
-  );
-}
-
-function Historico({ view, porId, eu }: { view: MatchView; porId: Map<string, PublicPlayer>; eu: string }) {
-  const nome = (id: string | null) => (id === null ? '' : id === eu ? 'Você' : porId.get(id)?.nickname ?? 'Alguém');
-  const linhas = [...view.log].reverse().slice(0, 6).map((l) => {
-    switch (l.tipo) {
-      case 'JOGOU': return `${nome(l.playerId)} jogou ${l.tileId?.replace('-', ':')}`;
-      case 'COMPROU': return `${nome(l.playerId)} comprou ${l.quantidade}`;
-      case 'PASSOU': return `${nome(l.playerId)} passou`;
-      case 'PONTUOU': return `${nome(l.playerId)} fez ${l.pontos} pontos`;
-      case 'BATEU': return `${nome(l.playerId)} bateu`;
-      case 'TRANCOU': return 'Jogo trancado';
-      case 'NOVA_MAO': return `Mão ${l.mao}: ${nome(l.playerId)} começa`;
-      default: return '';
-    }
-  });
-  if (linhas.length === 0) return null;
-  return (
-    <details className="cartao" style={{ padding: '8px 12px' }}>
-      <summary className="fraco" style={{ cursor: 'pointer' }}>{linhas[0]}</summary>
-      <ul style={{ listStyle: 'none', marginTop: 6 }} className="pilha">
-        {linhas.slice(1).map((t, i) => <li key={i} className="fraco">{t}</li>)}
-      </ul>
-    </details>
   );
 }
