@@ -193,10 +193,20 @@ export function App() {
   const sala = estado.sala;
   const naMesa = estado.tela === 'sala' && sala !== null && sala.match !== null && sala.status !== 'LOBBY';
 
+  // Cada tela tem a sua casca: largura, respiro e (na mesa) altura travada
+  // são decisão do CSS da tela, não daqui.
+  const entrando = estado.tela === 'sala' && !sala;
+  const casca = naMesa ? 'casca--mesa' : entrando ? 'casca--entrando' : estado.tela === 'sala' ? 'casca--lobby' : 'casca--home';
+  const conexaoDaSala = estado.tela === 'sala' ? estado.conexao : 'CONECTADO';
+
   return (
-    <div className={`casca ${naMesa ? 'casca--mesa' : ''}`}>
-      <FaixaConexao estado={estado.tela === 'sala' ? estado.conexao : 'CONECTADO'} />
-      <Avisos avisos={estado.avisos} />
+    <div className={`casca ${casca}`}>
+      {/* O que flutua no alto, por cima de tudo e sem receber toque. Fica
+          DENTRO da casca para herdar `--avisos-topo` da tela. */}
+      <div className="flutuantes">
+        <FaixaConexao estado={conexaoDaSala} />
+        <Avisos avisos={estado.avisos} />
+      </div>
 
       {estado.tela === 'home' && (
         <Home
@@ -209,7 +219,12 @@ export function App() {
         />
       )}
 
-      {estado.tela === 'sala' && !sala && <p className="fraco" style={{ textAlign: 'center', paddingTop: 40 }}>Entrando na mesa…</p>}
+      {entrando && (
+        <div className="carregando" role="status">
+          <span className="girando girando--grande" aria-hidden />
+          <p>Entrando na mesa…</p>
+        </div>
+      )}
 
       {estado.tela === 'sala' && sala && estado.eu && !naMesa && (
         <Lobby
@@ -239,7 +254,7 @@ export function App() {
 
       {regras && <Regras aoFechar={() => setRegras(false)} />}
 
-      <BloqueioConexao estado={estado.tela === 'sala' ? estado.conexao : 'CONECTADO'} aoJogarAqui={jogarAqui} aoVoltar={voltarAoInicio} />
+      <BloqueioConexao estado={conexaoDaSala} aoJogarAqui={jogarAqui} aoVoltar={voltarAoInicio} />
     </div>
   );
 }

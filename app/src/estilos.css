@@ -29,7 +29,19 @@
  * Os valores vêm do canvas do Claude Design (`design/Main.dc.html`), lidos da
  * seção 1 e não arredondados: trocar #17395a por um verde "de mesa" qualquer
  * quebra as razões de contraste que a paleta de avatares foi otimizada para
- * atender. */
+ * atender.
+ *
+ * Este arquivo é a BASE: tokens e primitivas que toda tela usa. O que é de uma
+ * tela só mora em `estilos/` (entrada, mesa, pedras), carregado depois — por
+ * isso as primitivas aqui têm especificidade baixa de propósito (`:where`),
+ * para uma classe de tela ganhar delas sem `!important`.
+ *
+ * Índice: 1 tokens · 2 base · 3 tipografia · 4 arranjo e casca · 5 botões ·
+ * 6 campos e interruptor · 7 superfícies e miúdos · 8 gaveta e diálogo ·
+ * 9 avisos e conexão · 10 chat · 11 avatar · 12 regras · 13 movimento reduzido
+ */
+
+/* ── 1. Tokens ─────────────────────────────────────────────────────────── */
 
 :root {
   --fundo: #080b14;
@@ -76,82 +88,219 @@
   --nota-alta: #3fb98a;
   --nota-otima: #6594fa;
 
+  /* Daqui para baixo, o que a rodada visual ACRESCENTOU. Nada acima mudou. */
+
+  /* Linhas. `--linha` continua sendo a borda que delimita; a suave é o fio
+   * que só separa uma superfície da outra; a forte desenha o que é de pegar
+   * (trilho do interruptor, alça da gaveta, barra de rolagem). Nenhuma delas
+   * chega a 3:1 sozinha — um controle nunca depende só da borda para ser
+   * achado: o interruptor tem o botão (6,5:1), o campo tem o poço. */
+  --linha-suave: rgba(255, 255, 255, 0.07);
+  --linha-forte: #414b60;
+
+  /* Texto sobre o lilás do botão principal. */
+  --sobre-acento: #12101d;
+
+  /* Tons de estado: um par texto/fundo por significado, medidos para 4,5:1
+   * entre si. `--vidas` puro não passa como texto pequeno sobre
+   * `--superficie-2` (4,36), daí o `--perigo-claro` para rótulo de botão. */
+  --perigo-claro: #f4707b;
+  --tom-perigo: #ffb3bb;
+  --tom-perigo-fundo: #3a1820;
+  --tom-alerta: #ffd88a;
+  --tom-alerta-fundo: #3a2d12;
+  --tom-ok: #5fd0a4;
+  --tom-ok-fundo: #12302a;
+  --tom-acento: var(--acento-claro);
+  /* O lilás a ~26% sobre `--superficie-2`: a cor do "selecionado". */
+  --tom-acento-fundo: #33355a;
+
+  /* Espaço: a escala 4/8/12/16/24/32/48. Fora dela, só medida de desenho. */
+  --e-1: 4px;
+  --e-2: 8px;
+  --e-3: 12px;
+  --e-4: 16px;
+  --e-5: 24px;
+  --e-6: 32px;
+  --e-7: 48px;
+
+  /* Tipo: tamanhos. As classes `.t-*` juntam tamanho, peso e entrelinha. */
+  --tipo-vitrine: clamp(36px, 10vw, 44px);
+  --tipo-titulo: 22px;
+  --tipo-subtitulo: 17px;
+  --tipo-corpo: 15px;
+  --tipo-legenda: 13px;
+  --tipo-mini: 12px;
+  --tipo-rotulo: 11px;
+  --peso-normal: 400;
+  --peso-medio: 500;
+  --peso-forte: 600;
+  --entrelinha-justa: 1.2;
+  --entrelinha: 1.5;
+
+  --r-xs: 4px;
   --r-sm: 6px;
   --r-md: 10px;
   --r-lg: 16px;
+  --r-xl: 22px;
+  --r-pilula: 999px;
+
+  /* Elevação. Em fundo quase preto a sombra sozinha não aparece: o que dá
+   * altura é o fio de luz na borda de cima (`--realce-topo`). Os `--elev-N`
+   * já trazem os dois; os `--sombra-N` servem a quem tem realce próprio. */
+  --realce-topo: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --sombra-1: 0 1px 2px rgba(0, 0, 0, 0.4), 0 3px 10px -3px rgba(0, 0, 0, 0.4);
+  --sombra-2: 0 2px 4px rgba(0, 0, 0, 0.35), 0 10px 22px -6px rgba(0, 0, 0, 0.55);
+  --sombra-3: 0 4px 8px rgba(0, 0, 0, 0.35), 0 18px 38px -8px rgba(0, 0, 0, 0.65);
+  --sombra-4: 0 8px 16px rgba(0, 0, 0, 0.4), 0 30px 64px -12px rgba(0, 0, 0, 0.75);
+  --elev-1: var(--realce-topo), var(--sombra-1);
+  --elev-2: var(--realce-topo), var(--sombra-2);
+  --elev-3: var(--realce-topo), var(--sombra-3);
+  --elev-4: var(--realce-topo), var(--sombra-4);
+  /* O afundado: poço de texto, trilho do segmentado, lista do chat. */
+  --sombra-poco: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+
+  /* Gradientes tirados da paleta. O do acento é o botão principal: o lilás
+   * com o topo um pouco mais claro e um fio de luz em cima, para ter volume
+   * sem sombra (sombra em `button` vazaria para todo botão transparente). */
+  --grad-acento:
+    linear-gradient(rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.3)) top / 100% 1px no-repeat,
+    linear-gradient(180deg, #a69bee 0%, var(--acento) 100%);
+  --grad-acento-vivo:
+    linear-gradient(rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.36)) top / 100% 1px no-repeat,
+    linear-gradient(180deg, #b3a9f6 0%, #9d91e3 100%);
+  --brilho-acento: 0 8px 24px -8px rgba(145, 132, 217, 0.6), 0 2px 6px -2px rgba(0, 0, 0, 0.5);
+  --anel-foco: 0 0 0 3px rgba(145, 132, 217, 0.3);
+  /* A ambiência do fundo: um sopro de lilás no alto da página e de feltro no
+   * pé. Tamanhos em unidade de janela, e não em %: numa página comprida a
+   * mancha esticaria junto com ela. */
+  --grad-ambiente:
+    radial-gradient(ellipse 90vw 50vh at 50% -6vh, rgba(145, 132, 217, 0.13), transparent 72%),
+    radial-gradient(ellipse 75vw 45vh at 100% calc(100% + 4vh), rgba(23, 57, 90, 0.34), transparent 70%),
+    radial-gradient(ellipse 60vw 40vh at 0% 100%, rgba(23, 57, 90, 0.2), transparent 70%);
+
+  /* Movimento: três durações e três curvas. Nada passa de 260 ms. */
+  --dur-rapida: 120ms;
+  --dur-media: 180ms;
+  --dur-lenta: 260ms;
+  --curva-sai: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --curva-entra: cubic-bezier(0.5, 0, 0.85, 0.4);
+  --curva-mola: cubic-bezier(0.3, 1.45, 0.5, 1);
+
+  /* Camadas. Quem abre algo por cima usa um nome daqui, nunca um número. */
+  --z-popover: 5;
+  --z-faixa: 15;
+  --z-gaveta: 20;
+  --z-avisos: 30;
+  --z-bloqueio: 40;
 
   /* Alvo de toque mínimo de RF-021. Nomeado para não virar 40 por descuido. */
   --toque: 44px;
 }
 
+/* ── 2. Base ───────────────────────────────────────────────────────────── */
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  background: var(--fundo);
+  color-scheme: dark;
+}
 
 body {
-  background: var(--fundo);
   color: var(--texto);
   font-family: Inter, system-ui, -apple-system, sans-serif;
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: var(--tipo-corpo);
+  line-height: var(--entrelinha);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   min-height: 100dvh;
   /* RF-020: nenhuma tela rola na horizontal em 360 px. */
   overflow-x: hidden;
   overscroll-behavior-y: none;
+  position: relative;
 }
 
-button, input { font: inherit; color: inherit; }
+/* A ambiência é uma camada do tamanho da página inteira, atrás de tudo, que
+ * rola junto com o conteúdo. Fixa na janela ela engasgaria a rolagem no
+ * celular (é o que `background-attachment: fixed` faz) e sumiria no trecho
+ * que o elástico do iOS mostra além da borda. */
+body::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--grad-ambiente);
+  pointer-events: none;
+}
 
-button {
-  min-height: var(--toque);
-  border: 0;
-  border-radius: var(--r-md);
-  background: var(--acento);
-  color: #12101d;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 0 16px;
+::selection { background: rgba(145, 132, 217, 0.42); color: #fff; }
+
+/* Barras de rolagem: finas e da cor da linha, para não riscar a tela. */
+* { scrollbar-width: thin; scrollbar-color: var(--linha-forte) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--linha-forte);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
-button:disabled { opacity: 0.38; cursor: not-allowed; }
-button.fantasma {
-  background: transparent;
-  color: var(--texto);
-  box-shadow: inset 0 0 0 1px var(--linha);
-}
-button.perigo { background: transparent; color: var(--vidas); box-shadow: inset 0 0 0 1px var(--vidas); }
 
 /* Foco visível com 3:1 contra o fundo (RNF-030). O anel é o mesmo em todo
  * elemento focável: aprender uma vez basta. */
 :focus-visible { outline: 2px solid var(--acento-claro); outline-offset: 2px; }
 
-input {
-  width: 100%;
-  min-height: var(--toque);
-  padding: 0 12px;
-  border-radius: var(--r-md);
-  background: var(--poco);
-  border: 1px solid var(--linha);
-}
-input:focus { border-color: var(--acento); }
+button, input, textarea, select { font: inherit; color: inherit; }
+
+svg.icone { flex: none; vertical-align: middle; }
+
+/* ── 3. Tipografia ─────────────────────────────────────────────────────── */
+
+:where(h1, h2, h3) { font-weight: var(--peso-forte); line-height: var(--entrelinha-justa); letter-spacing: -0.01em; text-wrap: balance; }
+:where(strong, b) { font-weight: var(--peso-forte); }
+
+/* A escala: vitrine (o nome do jogo), título de tela, subtítulo de seção,
+ * corpo, legenda e mini. Use a classe em vez de `fontSize` inline. */
+.t-vitrine { font-size: var(--tipo-vitrine); font-weight: var(--peso-medio); line-height: 1; letter-spacing: -0.03em; }
+.t-titulo { font-size: var(--tipo-titulo); font-weight: var(--peso-forte); line-height: var(--entrelinha-justa); letter-spacing: -0.015em; }
+.t-subtitulo { font-size: var(--tipo-subtitulo); font-weight: var(--peso-forte); line-height: 1.3; letter-spacing: -0.01em; }
+.t-corpo { font-size: var(--tipo-corpo); font-weight: var(--peso-normal); line-height: var(--entrelinha); }
+.t-legenda { font-size: var(--tipo-legenda); line-height: 1.4; }
+.t-mini { font-size: var(--tipo-mini); line-height: 1.35; }
 
 .rotulo {
-  font-size: 11px;
-  letter-spacing: 0.18em;
+  font-size: var(--tipo-rotulo);
+  font-weight: var(--peso-forte);
+  line-height: 1.3;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--texto-apagado);
 }
 
-.fraco { color: var(--texto-fraco); font-size: 13px; }
+.fraco { color: var(--texto-fraco); font-size: var(--tipo-legenda); }
+.medio { color: var(--texto-medio); }
+/* Números que mudam (placar, relógio) não podem fazer a linha dançar. */
+.num { font-variant-numeric: tabular-nums; }
 
-.cartao {
-  background: var(--superficie);
-  border: 1px solid var(--linha);
-  border-radius: var(--r-lg);
-  padding: 14px;
-}
+/* ── 4. Arranjo e casca ────────────────────────────────────────────────── */
 
-.pilha { display: flex; flex-direction: column; gap: 12px; }
-.linha { display: flex; gap: 8px; align-items: center; }
+.pilha { display: flex; flex-direction: column; gap: var(--e-3); }
+.linha { display: flex; gap: var(--e-2); align-items: center; }
+
+/* Utilitários: o punhado que evitava `style` inline repetido. Não é para
+ * crescer — se faltar um, provavelmente é caso de classe da tela. */
+.linha--entre { justify-content: space-between; }
+.linha--quebra { flex-wrap: wrap; }
+.vao-1 { gap: var(--e-1); }
+.vao-2 { gap: var(--e-2); }
+.vao-3 { gap: var(--e-3); }
+.vao-4 { gap: var(--e-4); }
+.vao-5 { gap: var(--e-5); }
+.cresce { flex: 1 1 0; min-width: 0; }
+.centro { text-align: center; }
+.truncar { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .sr-only {
   position: absolute;
@@ -163,77 +312,817 @@ input:focus { border-color: var(--acento); }
   border: 0;
 }
 
+/* A casca é a moldura de toda tela: largura máxima, respiro e áreas seguras
+ * do aparelho. Cada tela tem a sua variante (`casca--home`, `casca--lobby`,
+ * `casca--mesa`, `casca--entrando`), aplicada pelo `App`; a variante ajusta
+ * as variáveis abaixo — ou o que mais precisar — no CSS da própria tela.
+ *
+ * Os `--casca-pad-*` existem para quem precisa sangrar até a borda ou fazer
+ * conta com a altura útil (a mesa, que tem de caber sem rolar). */
 .casca {
-  max-width: 480px;
+  --casca-largura: 480px;
+  --casca-pad-x: var(--e-4);
+  --casca-pad-topo: var(--e-3);
+  --casca-pad-base: var(--e-4);
+  width: 100%;
+  max-width: var(--casca-largura);
   margin: 0 auto;
-  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  padding:
+    calc(var(--casca-pad-topo) + env(safe-area-inset-top, 0px))
+    calc(var(--casca-pad-x) + env(safe-area-inset-right, 0px))
+    calc(var(--casca-pad-base) + env(safe-area-inset-bottom, 0px))
+    calc(var(--casca-pad-x) + env(safe-area-inset-left, 0px));
 }
 
+/* As variantes por tela. Aqui só o que vale antes de a tela ter CSS próprio;
+ * o desenho de cada uma mora em `estilos/entrada.css` e `estilos/mesa.css`,
+ * que carregam depois e ganham destas regras com a mesma especificidade.
+ *   casca--home      a tela inicial
+ *   casca--lobby     a sala de espera
+ *   casca--mesa      a partida (hoje alargada em `mesa.css` a partir de 900 px)
+ *   casca--entrando  o instante entre entrar e chegar o primeiro retrato */
+@media (min-width: 700px) {
+  /* Em tela grande a coluna não começa colada no alto da janela. */
+  .casca--home, .casca--lobby, .casca--entrando { --casca-pad-topo: var(--e-6); --casca-pad-base: var(--e-6); }
+}
+
+/* Quem espera o primeiro retrato da sala: o indicador no meio da tela. */
+.carregando {
+  min-height: 72dvh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--e-4);
+  text-align: center;
+  color: var(--texto-fraco);
+}
+
+/* ── 5. Botões ─────────────────────────────────────────────────────────── */
+
+/* Todo `button` nasce principal (lilás). As variantes são classes soltas no
+ * próprio botão: `.tonal` (segunda ação, cinza), `.fantasma` (contorno),
+ * `.sutil` (sem contorno: ícone de fechar, ação de canto), `.perigo`.
+ * Tamanhos: `.botao--grande` (a ação da tela), `.botao--pequeno`,
+ * `.botao--bloco` (largura toda). `.botao-icone` é o quadrado de ícone só.
+ *
+ * Nada de `box-shadow` nem `filter` no `button` cru: há botões transparentes
+ * (a pedra da mão) que herdariam a sombra sem pedir. O volume vem do fundo. */
+button {
+  --b-tinta: var(--sobre-acento);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e-2);
+  min-height: var(--toque);
+  padding: 0 var(--e-4);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--grad-acento);
+  color: var(--b-tinta);
+  font-weight: var(--peso-forte);
+  line-height: var(--entrelinha-justa);
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    background-color var(--dur-rapida) ease-out,
+    box-shadow var(--dur-rapida) ease-out,
+    color var(--dur-rapida) ease-out,
+    transform var(--dur-rapida) var(--curva-sai);
+}
+
+/* Afunda ao toque. Em `:where` para a classe de qualquer tela poder trocar. */
+button:where(:active:not(:disabled)) { transform: translateY(1px) scale(0.985); }
+
+/* Desabilitado: sai o lilás inteiro. Lilás a 38% de opacidade virava um
+ * roxo-lama que não dizia nem "principal" nem "apagado"; cinza de superfície
+ * com texto legível diz "ainda não" sem ambiguidade. */
+button:where(:disabled) {
+  background: var(--superficie-2);
+  color: var(--texto-apagado);
+  cursor: not-allowed;
+}
+
+button.tonal {
+  --b-tinta: var(--texto);
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.07)) top / 100% 1px no-repeat,
+    var(--superficie-2);
+}
+
+button.fantasma {
+  --b-tinta: var(--texto);
+  background: rgba(255, 255, 255, 0.02);
+  box-shadow: inset 0 0 0 1px var(--linha);
+}
+
+button.sutil {
+  --b-tinta: var(--texto-medio);
+  background: transparent;
+}
+
+button.perigo {
+  --b-tinta: var(--perigo-claro);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(239, 77, 90, 0.5);
+}
+
+button.tonal:disabled { background: var(--superficie-2); color: var(--texto-apagado); }
+button.fantasma:disabled,
+button.perigo:disabled {
+  background: transparent;
+  color: var(--texto-apagado);
+  box-shadow: inset 0 0 0 1px rgba(42, 50, 66, 0.55);
+}
+button.sutil:disabled { background: transparent; color: var(--texto-apagado); opacity: 0.6; }
+
+/* Passar o mouse só onde há mouse: no toque o `:hover` gruda depois do dedo. */
+@media (hover: hover) {
+  button:where(:hover:not(:disabled)) { background: var(--grad-acento-vivo); }
+  button.tonal:hover:not(:disabled) { background: #252e3f; }
+  button.fantasma:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px var(--linha-forte); }
+  button.sutil:hover:not(:disabled) { background: rgba(255, 255, 255, 0.07); color: var(--texto); }
+  button.perigo:hover:not(:disabled) { background: rgba(239, 77, 90, 0.12); box-shadow: inset 0 0 0 1px rgba(239, 77, 90, 0.75); }
+}
+button.fantasma:active:not(:disabled),
+button.sutil:active:not(:disabled) { background: rgba(255, 255, 255, 0.09); }
+button.perigo:active:not(:disabled) { background: rgba(239, 77, 90, 0.18); }
+
+/* Tamanhos. */
+.botao--grande {
+  min-height: 52px;
+  padding: 0 var(--e-5);
+  border-radius: 14px;
+  font-size: 16px;
+  box-shadow: var(--brilho-acento);
+}
+.botao--grande:disabled,
+.botao--grande.tonal,
+.botao--grande.sutil { box-shadow: none; }
+.botao--pequeno {
+  position: relative;
+  min-height: 36px;
+  padding: 0 var(--e-3);
+  border-radius: 8px;
+  font-size: var(--tipo-legenda);
+}
+/* O pequeno tem 36 px à vista, mas o dedo continua achando 44. */
+.botao--pequeno::before { content: ''; position: absolute; inset: -4px 0; }
+.botao--bloco { width: 100%; }
+
+.botao-icone {
+  flex: none;
+  width: var(--toque);
+  min-width: var(--toque);
+  height: var(--toque);
+  padding: 0;
+}
+.botao-icone.botao--pequeno { width: 36px; min-width: 36px; height: 36px; }
+.botao-icone.botao--pequeno::before { inset: -4px; }
+.botao-icone--redondo { border-radius: 50%; }
+
+/* Carregando: o texto some (mas segura a largura) e gira um anel no lugar.
+ * Marque com `aria-busy="true"` — é o que o leitor de tela também entende. */
+button[aria-busy='true'],
+button.botao--carregando {
+  position: relative;
+  color: transparent;
+  pointer-events: none;
+}
+button[aria-busy='true'] > *,
+button.botao--carregando > * { visibility: hidden; }
+button[aria-busy='true']::after,
+button.botao--carregando::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--b-tinta);
+  border-right-color: transparent;
+  animation: gira 700ms linear infinite;
+}
+button[aria-busy='true']:disabled::after,
+button.botao--carregando:disabled::after { border-color: var(--texto-fraco); border-right-color: transparent; }
+
+@keyframes gira { to { transform: rotate(360deg); } }
+
+/* ── 6. Campos e interruptor ───────────────────────────────────────────── */
+
+/* 16 px no campo, e não os 15 do corpo: abaixo disso o Safari do iPhone dá
+ * zoom na página ao focar. */
+input:where(:not([type='checkbox'], [type='radio'], [type='range'])),
+textarea {
+  width: 100%;
+  min-height: var(--toque);
+  padding: 0 14px;
+  border-radius: var(--r-md);
+  background: var(--poco);
+  border: 1px solid var(--linha);
+  box-shadow: var(--sombra-poco);
+  font-size: 16px;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: border-color var(--dur-rapida) ease-out, box-shadow var(--dur-rapida) ease-out;
+}
+textarea { padding: 10px 14px; resize: vertical; }
+input::placeholder, textarea::placeholder { color: var(--texto-apagado); opacity: 1; }
+@media (hover: hover) {
+  input:where(:not([type='checkbox'], [type='radio'], [type='range'])):hover:not(:disabled, :focus-visible) { border-color: var(--linha-forte); }
+}
+/* O foco do campo é a própria borda acesa mais um anel largo e macio; o
+ * contorno padrão por fora dele ficaria um terceiro traço. */
+input:where(:not([type='checkbox'], [type='radio'], [type='range'])):focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--acento-claro);
+  box-shadow: var(--sombra-poco), var(--anel-foco);
+}
+input:where(:not([type='checkbox'], [type='radio'], [type='range'])):disabled,
+textarea:disabled { opacity: 0.6; cursor: not-allowed; }
+/* O preenchimento automático do navegador pinta o campo de claro; isto
+ * devolve o poço. */
+input:-webkit-autofill {
+  -webkit-text-fill-color: var(--texto);
+  box-shadow: 0 0 0 100px var(--poco) inset;
+  caret-color: var(--texto);
+}
+
+/* Campo de código de sala: letras espaçadas e centradas. O recuo compensa o
+ * espaçamento que sobra depois da última letra, senão o texto pende à esquerda. */
+.campo--codigo {
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  font-weight: var(--peso-forte);
+  font-variant-numeric: tabular-nums;
+}
+.campo--codigo::placeholder { font-weight: var(--peso-medio); }
+
+/* Rótulo em cima, campo embaixo. */
+.campo { display: flex; flex-direction: column; gap: 6px; }
+
+/* Interruptor: `<input type="checkbox" role="switch">` vira trilho com botão
+ * deslizante. A posição do botão diz o estado; a cor só reforça.
+ *
+ * O trilho tem 44×26, mas a área de toque é 44×44 pelo `::after` — e a
+ * linha inteira, quando o `label` envolve o campo (`.interruptor`). */
+input[type='checkbox'][role='switch'] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pilula);
+  background: var(--poco);
+  box-shadow: inset 0 0 0 1.5px var(--linha-forte);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-media) ease-out, box-shadow var(--dur-media) ease-out;
+}
+input[type='checkbox'][role='switch']::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--texto-fraco);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  transition: transform var(--dur-media) var(--curva-mola), background-color var(--dur-media) ease-out;
+}
+input[type='checkbox'][role='switch']::after { content: ''; position: absolute; inset: -9px 0; }
+input[type='checkbox'][role='switch']:checked {
+  background: var(--acento);
+  box-shadow: inset 0 0 0 1.5px var(--acento), inset 0 1px 2px rgba(18, 16, 29, 0.35);
+}
+input[type='checkbox'][role='switch']:checked::before { transform: translateX(18px); background: #fff; }
+input[type='checkbox'][role='switch']:disabled { cursor: not-allowed; opacity: 0.5; }
+
+/* A linha do interruptor: texto à esquerda, trilho à direita, 44 px de
+ * altura, a linha toda clicável. O `:has` cobre o `label` que ainda não
+ * ganhou a classe. */
+.interruptor,
+label:has(> input[role='switch']) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-3);
+  min-height: var(--toque);
+  cursor: pointer;
+}
+label:has(> input[role='switch']:disabled) { cursor: default; }
+
+/* ── 7. Superfícies e miúdos ───────────────────────────────────────────── */
+
+/* O cartão: uma superfície um degrau acima do fundo. A borda é o fio suave —
+ * quem separa é a diferença de tom e o realce, não um traço de 1 px.
+ * (A borda continua existindo: a mesa pinta `border-color` com a cor da dupla.)
+ *
+ * `--plano`: só agrupa, sem altura. `--poco`: afundado. `--elevado`: flutua
+ * (menu, popover). `--destaque`: o cartão que a tela quer que você veja. */
+.cartao {
+  background: var(--superficie);
+  border: 1px solid var(--linha-suave);
+  border-radius: var(--r-lg);
+  padding: var(--e-4);
+  box-shadow: var(--elev-1);
+}
+.cartao--plano { background: transparent; border-color: var(--linha); box-shadow: none; }
+.cartao--poco { background: var(--poco); box-shadow: var(--sombra-poco); }
+.cartao--elevado { background: var(--superficie-2); box-shadow: var(--elev-3); }
+.cartao--destaque {
+  border-color: rgba(145, 132, 217, 0.4);
+  background: linear-gradient(180deg, rgba(145, 132, 217, 0.08), rgba(145, 132, 217, 0) 64%), var(--superficie);
+  box-shadow: var(--elev-2);
+}
+
+/* Etiqueta curta: estado, contagem, time. A cor vem da variante; o texto
+ * sempre diz o que a cor diz. */
 .chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px;
-  border-radius: 999px;
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: var(--r-pilula);
   background: var(--superficie-2);
-  box-shadow: inset 0 0 0 1px var(--linha);
+  box-shadow: inset 0 0 0 1px var(--linha-suave);
   color: var(--texto-medio);
-  font-size: 13px;
+  font-size: var(--tipo-legenda);
+  font-weight: var(--peso-medio);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chip--ok { background: var(--tom-ok-fundo); color: var(--tom-ok); box-shadow: none; }
+.chip--alerta { background: var(--tom-alerta-fundo); color: var(--tom-alerta); box-shadow: none; }
+.chip--perigo { background: var(--tom-perigo-fundo); color: var(--tom-perigo); box-shadow: none; }
+.chip--acento { background: var(--tom-acento-fundo); color: var(--tom-acento); box-shadow: none; }
+.chip--apagado { background: transparent; color: var(--texto-apagado); box-shadow: inset 0 0 0 1px var(--linha); }
+.chip--pequeno { min-height: 20px; padding: 1px 8px; font-size: var(--tipo-mini); gap: 4px; }
+
+/* Selo de contagem (mensagens não lidas). Texto escuro sobre o vermelho:
+ * branco ali dá 3,6:1. `--canto` prende no canto de um `.botao-icone`
+ * (o botão precisa de `position: relative`). */
+.selo {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--vidas);
+  color: #1d0508;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+.selo--acento { background: var(--acento); color: var(--sobre-acento); }
+.selo--canto { position: absolute; top: 3px; right: 3px; box-shadow: 0 0 0 2px var(--fundo); }
 
-@keyframes aviso-entra {
-  from { opacity: 0; transform: translateY(-8px); }
-  to { opacity: 1; transform: none; }
+/* Ícone num disco de tom: abre diálogo, estado vazio, cabeça de seção. */
+.emblema {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--superficie-2);
+  color: var(--texto-medio);
+  box-shadow: var(--realce-topo);
 }
-.aviso { animation: aviso-entra 180ms ease-out; }
+.emblema--pequeno { width: 28px; height: 28px; border-radius: 9px; }
+.emblema--acento { background: var(--tom-acento-fundo); color: var(--tom-acento); }
+.emblema--alerta { background: var(--tom-alerta-fundo); color: var(--tom-alerta); }
+.emblema--perigo { background: var(--tom-perigo-fundo); color: var(--tom-perigo); }
+.emblema--ok { background: var(--tom-ok-fundo); color: var(--tom-ok); }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
-}
-
-.gaveta-fundo {
-  position: fixed;
-  inset: 0;
-  background: rgba(4, 6, 12, 0.7);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  z-index: 20;
-}
-.gaveta {
-  width: 100%;
-  max-width: 520px;
-  max-height: 88dvh;
-  overflow-y: auto;
-  background: var(--superficie);
-  border: 1px solid var(--linha);
-  border-radius: var(--r-lg) var(--r-lg) 0 0;
-  padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
-}
-@media (min-width: 700px) {
-  .gaveta-fundo { align-items: center; }
-  .gaveta { border-radius: var(--r-lg); }
-}
-
+/* Escolha entre poucas opções. O trilho é afundado e o escolhido é uma
+ * tecla de tom lilás levantada dentro dele — preenchimento e peso, sem
+ * contorno, para não virar borda dentro de borda. */
 .segmentado {
   display: flex;
-  gap: 4px;
-  padding: 4px;
+  gap: 2px;
+  padding: 3px;
   border-radius: var(--r-md);
   background: var(--poco);
-  border: 1px solid var(--linha);
+  box-shadow: var(--sombra-poco), inset 0 0 0 1px var(--linha-suave);
 }
 .segmentado button {
   flex: 1;
   min-height: 38px;
+  padding: 0 10px;
+  border-radius: 8px;
   background: transparent;
+  box-shadow: none;
   color: var(--texto-fraco);
-  font-weight: 500;
-  padding: 0 8px;
+  font-weight: var(--peso-medio);
 }
+@media (hover: hover) {
+  .segmentado button:hover:not(:disabled, [aria-pressed='true']) { background: rgba(255, 255, 255, 0.05); color: var(--texto); }
+}
+.segmentado button:disabled { background: transparent; color: var(--texto-apagado); cursor: default; }
 .segmentado button[aria-pressed='true'] {
-  background: var(--superficie-2);
+  background:
+    linear-gradient(rgba(181, 171, 252, 0.22), rgba(181, 171, 252, 0.22)) top / 100% 1px no-repeat,
+    var(--tom-acento-fundo);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
   color: var(--texto);
-  box-shadow: inset 0 0 0 1px var(--acento);
+  font-weight: var(--peso-forte);
+}
+/* Quem não pode mexer ainda precisa ler o que está escolhido. */
+.segmentado button[aria-pressed='true']:disabled { background: #2a2d47; box-shadow: none; color: var(--texto-medio); }
+
+/* Divisor com texto no meio ("ou entre com o código"). Vazio, é só o fio. */
+.divisor {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  color: var(--texto-apagado);
+  font-size: var(--tipo-legenda);
+}
+.divisor::before, .divisor::after { content: ''; flex: 1; height: 1px; }
+.divisor::before { background: linear-gradient(to right, transparent, var(--linha)); }
+.divisor::after { background: linear-gradient(to left, transparent, var(--linha)); }
+.divisor:empty { gap: 0; }
+
+/* Indicador de carregamento: um anel com um quarto aceso girando. */
+.girando {
+  flex: none;
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid rgba(181, 171, 252, 0.22);
+  border-top-color: var(--acento-claro);
+  animation: gira 800ms linear infinite;
+}
+.girando--pequeno { width: 14px; height: 14px; }
+.girando--grande { width: 36px; height: 36px; border-width: 3px; }
+/* Dentro de um tom (faixa âmbar, botão): pega a cor do texto. */
+.girando--herda { border-color: color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; }
+
+/* ── 8. Gaveta e diálogo ───────────────────────────────────────────────── */
+
+/* A gaveta (`components/Gaveta.tsx`): folha que sobe de baixo no celular,
+ * com alça, e modal no meio da tela a partir de 700 px. Cabeça fixa, corpo
+ * rolando. A entrada nunca parte do invisível: a folha já nasce a 40% de
+ * opacidade, para uma animação congelada (aba em segundo plano) não esconder
+ * o que acabou de abrir. */
+.gaveta-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-gaveta);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(4, 6, 12, 0.72);
+  animation: fundo-escurece var(--dur-media) ease-out;
+}
+.gaveta-fundo--centro { align-items: center; padding: var(--e-4); }
+.gaveta-fundo--bloqueio { z-index: var(--z-bloqueio); }
+
+.gaveta {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 520px;
+  max-height: min(88dvh, calc(100dvh - 40px));
+  overflow: hidden;
+  background: var(--superficie);
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  box-shadow: var(--realce-topo), var(--sombra-4);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  outline: none;
+  animation: gaveta-sobe var(--dur-lenta) var(--curva-sai);
+}
+.gaveta--larga { max-width: 680px; }
+/* Ocupa a altura toda de uma vez, para o conteúdo (o chat) poder preencher. */
+.gaveta--alta { height: min(88dvh, calc(100dvh - 40px)); }
+.gaveta--alta > .gaveta-corpo { display: flex; flex-direction: column; }
+
+/* A alça: diz que a folha é de arrastar. Só no celular. */
+.gaveta-alca {
+  flex: none;
+  width: 36px;
+  height: 4px;
+  margin: var(--e-2) auto 0;
+  border-radius: 2px;
+  background: var(--linha-forte);
+}
+.gaveta-cabeca {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-3);
+  padding: var(--e-1) var(--e-2) var(--e-1) 20px;
+}
+/* Arrastar a cabeça para baixo fecha a folha; sem isto o navegador rolaria. */
+.gaveta-puxador { touch-action: none; }
+.gaveta-titulo { font-size: 18px; font-weight: var(--peso-forte); letter-spacing: -0.01em; }
+.gaveta-corpo {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px;
+}
+/* O conteúdo some num degradê ao passar sob a cabeça, em vez de um fio. */
+.gaveta-corpo::before {
+  content: '';
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: block;
+  flex: none;
+  height: var(--e-2);
+  background: linear-gradient(var(--superficie), rgba(19, 26, 38, 0));
+  pointer-events: none;
+}
+/* E some de novo ao chegar no pé: diz que há mais para rolar. No fim da
+ * rolagem o degradê cai sobre o próprio respiro de baixo e não cobre nada. */
+.gaveta-corpo::after {
+  content: '';
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: block;
+  flex: none;
+  height: 20px;
+  background: linear-gradient(rgba(19, 26, 38, 0), var(--superficie));
+  pointer-events: none;
+}
+.gaveta-rodape {
+  flex: none;
+  padding: var(--e-3) 20px var(--e-4);
+  border-top: 1px solid var(--linha-suave);
+}
+
+.gaveta-fundo--saindo { pointer-events: none; animation: fundo-clareia 150ms ease-in forwards; }
+.gaveta-fundo--saindo > .gaveta { animation: gaveta-desce 150ms var(--curva-entra) forwards; }
+
+@media (min-width: 700px) {
+  .gaveta-fundo { align-items: center; padding: var(--e-5); }
+  .gaveta {
+    max-height: min(84dvh, 760px);
+    border-radius: var(--r-xl);
+    padding-bottom: 0;
+    animation-name: gaveta-surge;
+  }
+  .gaveta--alta { height: min(84dvh, 760px); }
+  .gaveta-alca { display: none; }
+  .gaveta-cabeca { padding-top: var(--e-3); }
+  .gaveta-fundo--saindo > .gaveta { animation-name: gaveta-some; }
+}
+
+/* Diálogo curto e centrado, em qualquer tela: o bloqueio de conexão. */
+.dialogo {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--e-3);
+  width: 100%;
+  max-width: 360px;
+  padding: var(--e-5) 20px 20px;
+  border-radius: var(--r-xl);
+  background: var(--superficie);
+  box-shadow: var(--realce-topo), var(--sombra-4);
+  text-align: center;
+  outline: none;
+  animation: gaveta-surge var(--dur-lenta) var(--curva-sai);
+}
+.dialogo > .emblema { margin: 0 auto var(--e-1); }
+.dialogo-acoes { display: flex; flex-direction: column; gap: var(--e-2); margin-top: var(--e-2); }
+
+@keyframes fundo-escurece { from { background-color: rgba(4, 6, 12, 0); } }
+@keyframes fundo-clareia { to { background-color: rgba(4, 6, 12, 0); } }
+@keyframes gaveta-sobe { from { transform: translateY(64px); opacity: 0.4; } }
+@keyframes gaveta-desce { to { transform: translateY(56px); opacity: 0; } }
+@keyframes gaveta-surge { from { transform: translateY(10px) scale(0.965); opacity: 0.4; } }
+@keyframes gaveta-some { to { transform: scale(0.975); opacity: 0; } }
+
+/* ── 9. Avisos e conexão ───────────────────────────────────────────────── */
+
+/* O que flutua no alto da tela: a faixa de conexão e os avisos de passagem,
+ * empilhados nessa ordem. A posição é de quem está embaixo: a tela define
+ * `--avisos-topo` (distância do alto, sem contar a área segura) e, se o
+ * conteúdo não for centrado na janela, `--avisos-esquerda`/`--avisos-direita`
+ * — na casca ou em qualquer ancestral. Nunca recebe toque. */
+.flutuantes {
+  position: fixed;
+  z-index: var(--z-avisos);
+  top: calc(env(safe-area-inset-top, 0px) + var(--avisos-topo, 10px));
+  left: var(--avisos-esquerda, 0px);
+  right: var(--avisos-direita, 0px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 var(--e-3);
+  pointer-events: none;
+}
+.avisos { display: flex; flex-direction: column; align-items: center; max-width: 100%; }
+
+/* Cada aviso mora numa "vaga" que sabe encolher: quando ele sai, a vaga
+ * fecha a altura e os de baixo sobem deslizando, em vez de pular. */
+.aviso-vaga { display: grid; grid-template-rows: 1fr; max-width: min(100%, 420px); }
+.aviso-recorte { min-height: 0; padding-bottom: 6px; display: flex; justify-content: center; }
+.aviso-vaga--saindo { animation: aviso-recolhe 200ms var(--curva-sai) forwards; }
+.aviso-vaga--saindo > .aviso-recorte { overflow: hidden; }
+
+.aviso,
+.faixa-conexao {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  max-width: 100%;
+  min-height: 34px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 17px;
+  /* Opaco: sem desfoque atrás, qualquer transparência deixa o texto de baixo
+   * vazar por dentro da pílula. */
+  background: #1f2737;
+  box-shadow: var(--realce-topo), var(--sombra-3);
+  color: var(--texto);
+  font-size: var(--tipo-legenda);
+  font-weight: var(--peso-medio);
+  line-height: 1.3;
+}
+.aviso { animation: aviso-entra var(--dur-media) var(--curva-sai); }
+.aviso > svg.icone { color: var(--texto-fraco); }
+.aviso-texto { min-width: 0; overflow-wrap: anywhere; }
+.aviso--erro { background: var(--tom-perigo-fundo); color: var(--tom-perigo); }
+.aviso--ponto { background: var(--tom-alerta-fundo); color: var(--tom-alerta); }
+.aviso--erro > svg.icone, .aviso--ponto > svg.icone { color: currentColor; }
+
+/* A faixa de conexão é um aviso que não vai embora enquanto durar o problema. */
+.faixa-conexao {
+  margin-bottom: 6px;
+  background: var(--tom-alerta-fundo);
+  color: var(--tom-alerta);
+}
+
+/* Parte de 20% de opacidade, e não de zero: ver a nota da gaveta. */
+@keyframes aviso-entra { from { opacity: 0.2; transform: translateY(-10px) scale(0.96); } }
+@keyframes aviso-recolhe { to { grid-template-rows: 0fr; opacity: 0; transform: scale(0.96); } }
+
+/* ── 10. Chat ──────────────────────────────────────────────────────────── */
+
+/* `components/Chat.tsx`. A lista tem altura fixa (`--chat-altura`, da prop
+ * `altura`) ou, com `chat--preencher`, toma o que sobrar do contêiner — que
+ * então precisa ser flex em coluna ou ter altura definida. */
+.chat { display: flex; flex-direction: column; gap: var(--e-2); min-width: 0; }
+.chat--preencher { flex: 1 1 auto; min-height: 0; height: 100%; }
+.chat-lista {
+  height: var(--chat-altura, 260px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--poco);
+  box-shadow: var(--sombra-poco), inset 0 0 0 1px var(--linha-suave);
+}
+.chat--preencher > .chat-lista { flex: 1 1 0; height: auto; min-height: 96px; }
+
+.chat-vazio {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--e-2);
+  padding: var(--e-3);
+  text-align: center;
+  color: var(--texto-fraco);
+  font-size: var(--tipo-legenda);
+}
+.chat-vazio > .emblema { margin-bottom: 2px; }
+.chat-vazio > strong { color: var(--texto-medio); font-weight: var(--peso-medio); font-size: 14px; }
+
+/* Um grupo é uma sequência de mensagens da mesma pessoa: o nome aparece uma
+ * vez, na cor do avatar dela. As minhas vão para a direita, em lilás. */
+.chat-grupo { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--e-2); row-gap: 3px; justify-items: start; }
+.chat-grupo > .avatar { grid-row: 1 / span 2; margin-top: 1px; }
+.chat-grupo > :not(.avatar) { grid-column: 2; }
+.chat-autor { display: flex; align-items: center; gap: 6px; max-width: 100%; font-size: var(--tipo-mini); font-weight: var(--peso-forte); line-height: 16px; }
+.chat-marca {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--texto-apagado);
+  font-size: 11px;
+  font-weight: var(--peso-medio);
+}
+.chat-balao {
+  max-width: 100%;
+  padding: 6px 10px;
+  border-radius: 4px 14px 14px 14px;
+  background: var(--superficie-2);
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.chat-grupo--meu { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.chat-grupo--meu > .chat-balao { max-width: 86%; border-radius: 14px 4px 14px 14px; background: var(--tom-acento-fundo); }
+
+.chat-envio { display: flex; align-items: center; gap: var(--e-2); }
+.chat-envio > input { flex: 1 1 0; min-width: 0; }
+
+/* ── 11. Avatar ────────────────────────────────────────────────────────── */
+
+/* `components/Avatar.tsx`. O tamanho e a cor chegam por variável; o raio
+ * acompanha o tamanho. O brilho por cima é fraco de propósito: a cor do
+ * avatar identifica o jogador e não pode ser lavada por enfeite. */
+.avatar {
+  --av-tam: 34px;
+  width: var(--av-tam);
+  height: var(--av-tam);
+  flex: 0 0 var(--av-tam);
+  display: grid;
+  place-items: center;
+  border-radius: calc(var(--av-tam) * 0.3);
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0) 52%, rgba(0, 0, 0, 0.12)),
+    var(--av-cor, var(--avatar-amber));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -1px 0 rgba(0, 0, 0, 0.16), 0 1px 2px rgba(0, 0, 0, 0.4);
+  font-size: calc(var(--av-tam) * 0.56);
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Anel de realce (a vez, o selecionado). O vão entre avatar e anel usa a cor
+ * do que está atrás: ajuste `--av-anel-fundo` fora de um cartão. */
+.avatar--anel {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 0 0 2px var(--av-anel-fundo, var(--superficie)),
+    0 0 0 4px var(--av-anel, var(--acento-claro));
+}
+
+/* ── 12. Regras ────────────────────────────────────────────────────────── */
+
+/* `screens/Regras.tsx`: texto corrido de leitura, com exemplos em pedras. */
+.regras { display: flex; flex-direction: column; gap: var(--e-5); padding-top: var(--e-1); }
+.regras-secao { display: flex; flex-direction: column; gap: 10px; }
+.regras-secao + .regras-secao { padding-top: var(--e-5); box-shadow: 0 -1px 0 var(--linha-suave); }
+.regras-cabeca { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; }
+.regras-cabeca > h3 { font-size: var(--tipo-subtitulo); letter-spacing: -0.01em; }
+.regras p { color: var(--texto-medio); line-height: 1.55; text-wrap: pretty; }
+.regras p > strong { color: var(--texto); }
+
+/* A tabela de pontos da batida: exemplo, nome e quanto vale. */
+.regras-tabela { list-style: none; display: flex; flex-direction: column; border-radius: 12px; background: var(--poco); box-shadow: var(--sombra-poco), inset 0 0 0 1px var(--linha-suave); }
+.regras-tabela > li { display: flex; align-items: center; gap: var(--e-3); min-height: 52px; padding: var(--e-2) var(--e-3); }
+.regras-tabela > li + li { box-shadow: 0 -1px 0 var(--linha-suave); }
+.regras-tabela-pedra { flex: none; display: flex; align-items: center; justify-content: center; gap: 2px; width: 60px; color: var(--tom-acento); }
+.regras-tabela-nome { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.regras-tabela-nome > small { color: var(--texto-fraco); font-size: var(--tipo-mini); }
+
+/* Um exemplo desenhado: as pedras à esquerda, a conta à direita. */
+.regras-exemplo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-3);
+  padding: var(--e-3);
+  border-radius: 12px;
+  background: radial-gradient(120% 140% at 30% 40%, var(--feltro-claro), var(--feltro-escuro));
+  box-shadow: var(--sombra-poco), inset 0 0 0 1px var(--linha-suave);
+}
+.regras-exemplo-pedras { display: flex; align-items: center; gap: 2px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45)); }
+.regras-exemplo-conta { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; color: var(--texto-medio); font-size: 14px; white-space: nowrap; }
+.regras-exemplo-conta > strong { color: var(--tom-alerta); font-size: 18px; }
+
+/* ── 13. Movimento reduzido ────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  /* O anel parado ainda lê como "carregando"; girando em 0,01 ms só piscaria. */
+  .girando,
+  button[aria-busy='true']::after,
+  button.botao--carregando::after { animation-name: none; }
 }
