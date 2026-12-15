@@ -1,51 +1,599 @@
-/* A tela da mesa: feltro, assentos, mão, placar e o chat ao lado. */
+/* A tela da mesa (`screens/Mesa.tsx` e `components/mesa/*`).
+ *
+ * É um aplicativo de uma tela só: nada rola. A casca trava em 100dvh e a
+ * grade reparte a altura em barra do topo, FELTRO (tudo o que sobra — é o
+ * tamanho dele que faz a pedra ser grande) e a bandeja da mão, ancorada
+ * embaixo. A partir de 900 px o chat ganha uma coluna própria ao lado.
+ *
+ * Índice: 1 casca e grade · 2 barra do topo e placar · 3 feltro · 4 assentos ·
+ * 5 bandeja e mão · 6 painéis sobre o feltro · 7 menu · 8 chat lateral e
+ * telas largas · 9 movimento reduzido
+ */
 
-.feltro {
-  background: radial-gradient(ellipse at center, var(--feltro-claro) 0%, var(--feltro-escuro) 100%);
-  border: 1px solid var(--linha);
-  border-radius: var(--r-lg);
-  position: relative;
+/* ── 1. Casca e grade ──────────────────────────────────────────────────── */
+
+.casca--mesa {
+  --casca-largura: 1680px;
+  --casca-pad-x: var(--e-2);
+  --casca-pad-topo: var(--e-2);
+  --casca-pad-base: var(--e-2);
+  /* Os avisos caem sobre o alto do feltro, logo abaixo da faixa de assentos:
+     nunca sobre o placar nem sobre os botões. */
+  --avisos-topo: 116px;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
 }
+/* Com um painel aberto sobre o feltro, os avisos sobem para a faixa dos
+   assentos (que está atrás do véu): não cobrem o título do painel. */
+.casca--mesa:has(.mesa-veu) { --avisos-topo: 60px; }
 
+.mesa-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--e-3);
+}
+
+.mesa-principal {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--e-2);
+}
+
+/* Celular deitado: não há altura para as três faixas. Aí a página volta a
+   rolar e o feltro ganha uma altura própria — pior que caber, melhor que
+   espremer a mesa numa fresta. */
+@media (max-height: 430px) {
+  .casca--mesa { height: auto; min-height: 100dvh; overflow: visible; }
+  .mesa-principal { grid-template-rows: auto 300px auto; }
+}
+
+/* ── 2. Barra do topo e placar ─────────────────────────────────────────── */
+
+.mesa-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2);
+  min-height: var(--toque);
+}
+.mesa-acoes { flex: none; display: flex; gap: var(--e-1); }
+.mesa-chat-botao { position: relative; }
+
+.placar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.placar-linha {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: var(--toque);
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--superficie);
+  box-shadow: var(--elev-1), inset 0 0 0 1px var(--linha-suave);
+}
+.placar-lado { display: inline-flex; align-items: baseline; gap: 6px; }
+.placar-rotulo { color: var(--equipe, var(--texto-fraco)); font-size: var(--tipo-mini); font-weight: var(--peso-forte); letter-spacing: 0.02em; }
+.placar-lado--invertido .placar-rotulo { order: 2; }
+.placar-pontos {
+  display: inline-block;
+  color: var(--texto-medio);
+  font-size: 21px;
+  font-weight: var(--peso-forte);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  animation: placar-salta var(--dur-lenta) var(--curva-mola);
+}
+/* Quem lidera fica mais aceso, com um fio da cor da dupla embaixo do número:
+   peso e posição, além do tom. */
+.placar-lado--lider .placar-pontos { color: var(--texto); box-shadow: 0 5px 0 -3px var(--equipe, var(--acento)); }
+.placar-x { color: var(--texto-apagado); font-size: var(--tipo-legenda); }
+.placar-meta {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  color: var(--texto-fraco);
+  font-size: var(--tipo-rotulo);
+  font-weight: var(--peso-medio);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* Cada um por si: avatar e pontos, lado a lado. */
+.placar--solo .placar-linha { gap: 14px; }
+.placar--solo .placar-lado { align-items: center; gap: 6px; }
+.placar--solo .placar-pontos { font-size: 19px; }
+.placar--solo .placar-lado--eu .avatar { box-shadow: 0 0 0 2px var(--superficie), 0 0 0 3.5px var(--acento-claro); }
+
+/* O número muda: dá um salto curto e volta. Parte visível (só maior e
+   dourado), nunca de opacidade zero. */
+@keyframes placar-salta { from { transform: scale(1.4); color: var(--tom-alerta); } }
+
+@media (max-width: 379px) {
+  .placar { gap: var(--e-2); }
+  .placar-linha { padding: 0 10px; gap: var(--e-2); }
+  .placar-pontos { font-size: 19px; }
+}
+
+/* ── 3. Feltro ─────────────────────────────────────────────────────────── */
+
+/* O tampo: feltro azul com um grão fino e vinheta nas bordas, dentro de uma
+   moldura escura (a borda da mesa) com um fio de luz na aresta. Tudo em
+   sombra interna, para a moldura não tirar área útil da `MesaDesenhada`. */
+.feltro {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse 85% 75% at 50% 46%, #1b4268 0%, var(--feltro-claro) 38%, var(--feltro-escuro) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 0 0 4px #0c1524,
+    inset 0 0 0 5px rgba(0, 0, 0, 0.55),
+    inset 0 6px 18px rgba(0, 0, 0, 0.35),
+    inset 0 0 80px rgba(2, 8, 18, 0.5),
+    var(--sombra-2);
+}
+
+/* O pé do feltro: o que a mão em curso tem de público (monte, soma das
+   pontas) num canto e a última jogada no outro. Não recebe toque: um alvo
+   que caia ali continua clicável. */
+.feltro-pe {
+  position: absolute;
+  z-index: 2;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2);
+  pointer-events: none;
+}
+.feltro-info { flex: none; display: flex; gap: 6px; }
+.feltro-pe .chip {
+  background: rgba(8, 11, 20, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  color: var(--texto);
+  font-weight: var(--peso-forte);
+}
+.feltro-info-rotulo { color: var(--texto-fraco); font-weight: var(--peso-medio); }
+/* Soma múltipla de 5: é a jogada que pontua. Dourado, estrela e peso. */
+.feltro-pe .chip.feltro-info-pontua {
+  background: var(--tom-alerta-fundo);
+  box-shadow: inset 0 0 0 1px rgba(224, 163, 58, 0.5), 0 0 14px rgba(224, 163, 58, 0.25);
+  color: var(--tom-alerta);
+}
+.feltro-info-pontua .feltro-info-rotulo { color: inherit; }
+
+.narracao {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: var(--r-pilula);
+  background: rgba(8, 11, 20, 0.5);
+  color: var(--texto-medio);
+  font-size: var(--tipo-mini);
+  line-height: 1.35;
+  animation: narracao-entra var(--dur-media) var(--curva-sai);
+}
+@keyframes narracao-entra { from { transform: translateY(5px); opacity: 0.3; } }
+
+/* ── 4. Assentos ───────────────────────────────────────────────────────── */
+
+/* `components/mesa/Assento.tsx`. Um emblema escuro pousado sobre a borda do
+   feltro. O lugar vem do modo do feltro (`data-assentos`):
+     topo   feltro estreito — todos na faixa de cima (esquerda no canto
+            esquerdo, direita no direito), para não roubar largura das pedras;
+     lados  feltro largo — esquerda e direita no meio das bordas, em coluna. */
+.assento {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 10px 4px 4px;
+  border-radius: 14px;
+  background: rgba(9, 13, 23, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), var(--sombra-1);
+  transition: background-color var(--dur-media) ease-out;
+}
+/* A listra da dupla, embaixo do emblema. */
+.assento--equipe::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--equipe);
+}
+
+/* O anel em volta do avatar reserva sempre os 2 px: acender a vez não muda o
+   tamanho do emblema. Na vez, vira o arco do tempo que resta. */
+.assento-avatar { flex: none; display: grid; place-items: center; padding: 2px; border-radius: 11px; }
+.assento--coluna .assento-avatar { border-radius: 13px; }
+.assento-vago { display: block; width: 24px; height: 24px; border-radius: 8px; background: var(--superficie-2); box-shadow: inset 0 0 0 1px var(--linha); }
+
+.assento-texto { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.assento-nome { font-size: var(--tipo-mini); font-weight: var(--peso-forte); line-height: 1.3; }
+.assento-linha { display: flex; align-items: center; gap: 5px; min-width: 0; height: 16px; color: var(--texto-fraco); }
+.assento-pedras { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--texto-medio); font-size: var(--tipo-mini); font-weight: var(--peso-forte); line-height: 1; }
+/* Com uma pedra só, o vizinho está para bater: o número avisa. */
+.assento-pedras--uma { color: var(--tom-alerta); }
+.assento-leque { display: inline-flex; }
+.assento-leque > svg + svg { margin-left: -3px; }
+.assento-marca { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: var(--tipo-rotulo); line-height: 1; white-space: nowrap; }
+.assento-marca--perigo { color: var(--tom-perigo); }
+.assento-marca--alerta { color: var(--tom-alerta); }
+.assento-marca--equipe { color: var(--equipe, var(--texto-fraco)); }
+.assento--caiu .assento-avatar { opacity: 0.55; }
+
+/* A vez: o emblema acende em lilás e pulsa; o arco em volta do avatar esvazia
+   com o prazo. Fora da animação o anel continua lá (movimento reduzido). */
+.assento--na-vez {
+  background: rgba(34, 30, 68, 0.94);
+  box-shadow: 0 0 0 2px var(--acento-claro), 0 0 16px 2px rgba(145, 132, 217, 0.5);
+  animation: assento-vez 1.4s ease-in-out infinite;
+}
+.assento--na-vez .assento-avatar {
+  background: conic-gradient(var(--acento-claro) calc(var(--fracao, 1) * 1turn), rgba(255, 255, 255, 0.16) 0);
+}
+@keyframes assento-vez {
+  0%, 100% { box-shadow: 0 0 0 2px var(--acento-claro), 0 0 18px 3px rgba(145, 132, 217, 0.55); }
+  50% { box-shadow: 0 0 0 2px rgba(145, 132, 217, 0.55), 0 0 5px 0 rgba(145, 132, 217, 0.15); }
+}
+
+/* Feltro estreito: a faixa de cima. A largura de cada emblema depende de
+   quantos dividem a faixa. Só o primeiro verso de pedra aparece (o número
+   diz quantas são) e as marcas ficam só no ícone. */
+.feltro[data-assentos='topo'] .assento { top: 10px; }
+.feltro[data-assentos='topo'] .assento--esquerda { left: 10px; }
+.feltro[data-assentos='topo'] .assento--direita { right: 10px; }
+.feltro[data-assentos='topo'] .assento--topo { left: 50%; transform: translateX(-50%); }
+.feltro[data-assentos='topo'][data-no-topo='1'] .assento { max-width: 72%; }
+.feltro[data-assentos='topo'][data-no-topo='2'] .assento { max-width: calc(50% - 16px); }
+.feltro[data-assentos='topo'][data-no-topo='3'] .assento { max-width: calc((100% - 32px) / 3); padding-right: 8px; }
+.feltro[data-assentos='topo'][data-no-topo='3'] .assento-leque > svg:nth-child(n + 2) { display: none; }
+.feltro[data-assentos='topo'] .assento-leque > svg:nth-child(n + 5) { display: none; }
+.feltro[data-assentos='topo'][data-no-topo='3'] .assento-marca-texto,
+.feltro[data-assentos='topo'][data-no-topo='2'] .assento-marca-texto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Feltro largo: cada um na sua borda. */
+.feltro[data-assentos='lados'] .assento--topo { top: 10px; left: 50%; transform: translateX(-50%); max-width: 280px; }
+.feltro[data-assentos='lados'] .assento--esquerda { left: 10px; top: 50%; transform: translateY(-50%); }
+.feltro[data-assentos='lados'] .assento--direita { right: 10px; top: 50%; transform: translateY(-50%); }
+.assento--coluna {
+  flex-direction: column;
+  gap: 6px;
+  width: 96px;
+  padding: 10px 6px 10px;
+  text-align: center;
+}
+.assento--coluna .assento-texto { width: 100%; align-items: center; gap: 4px; }
+.assento--coluna .assento-nome { max-width: 100%; font-size: var(--tipo-legenda); }
+.assento--coluna .assento-linha { flex-wrap: wrap; justify-content: center; height: auto; row-gap: 4px; }
+.assento--coluna.assento--equipe::after { left: 20px; right: 20px; }
+
+/* ── 5. Bandeja e mão ──────────────────────────────────────────────────── */
+
+/* O suporte das pedras, ancorado embaixo: em cima, de quem é a vez e quanto
+   tempo resta; embaixo, as pedras de pé num trilho. Na minha vez a bandeja
+   toda acende (o anel lilás; vermelho nos últimos 8 s). */
+.bandeja {
+  --equipe: transparent;
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--e-2) var(--e-2) 10px;
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, #1d2637 0%, var(--superficie) 62%);
+  box-shadow: inset 0 0 0 1px var(--linha-suave), var(--elev-2);
+}
+/* O trilho onde as pedras se apoiam. */
+.bandeja::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 6px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--poco);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.bandeja--vez {
+  box-shadow: 0 0 0 2px var(--acento), var(--sombra-2);
+  animation: bandeja-vez 1.4s ease-in-out infinite;
+}
+.bandeja--urgente { box-shadow: 0 0 0 2px var(--vidas), var(--sombra-2); animation-name: bandeja-urgente; animation-duration: 0.9s; }
+@keyframes bandeja-vez {
+  0%, 100% { box-shadow: 0 0 0 2px var(--acento), 0 0 18px 2px rgba(145, 132, 217, 0.45); }
+  50% { box-shadow: 0 0 0 2px rgba(145, 132, 217, 0.45), 0 0 5px 0 rgba(145, 132, 217, 0.12); }
+}
+@keyframes bandeja-urgente {
+  0%, 100% { box-shadow: 0 0 0 2px var(--vidas), 0 0 18px 2px rgba(239, 77, 90, 0.45); }
+  50% { box-shadow: 0 0 0 2px rgba(239, 77, 90, 0.5), 0 0 5px 0 rgba(239, 77, 90, 0.12); }
+}
+
+.bandeja-cabeca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2);
+  min-height: 28px;
+  padding: 0 var(--e-1);
+}
+.bandeja-estado { min-width: 0; display: flex; align-items: center; gap: 10px; font-size: var(--tipo-corpo); font-weight: var(--peso-forte); line-height: 1.3; }
+/* O meu avatar é o meu assento; em duplas, o anel é a cor da minha. */
+.bandeja-estado > .avatar { box-shadow: 0 0 0 2px #1b2434, 0 0 0 3.5px var(--equipe); }
+.bandeja--vez .bandeja-estado { color: var(--acento-claro); }
+.bandeja-relogio {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 58px;
+  justify-content: center;
+  padding: 3px 10px 3px 8px;
+  border-radius: var(--r-pilula);
+  background: var(--tom-acento-fundo);
+  color: var(--tom-acento);
+  font-size: var(--tipo-corpo);
+  font-weight: var(--peso-forte);
+  line-height: 1.3;
+}
+.bandeja--urgente .bandeja-estado { color: var(--tom-perigo); }
+.bandeja--urgente .bandeja-relogio { background: var(--tom-perigo-fundo); color: var(--tom-perigo); }
+
+/* A barra do prazo: da bandeja (a vez de quem for) e do painel de fim de mão. */
+.barra-tempo { display: block; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.barra-tempo > span { display: block; height: 100%; border-radius: 2px; background: var(--acento); transition: width 250ms linear; }
+.bandeja-tempo { margin: 0 var(--e-1); }
+.bandeja:not(.bandeja--vez) .bandeja-tempo > span { background: var(--linha-forte); }
+.bandeja--urgente .bandeja-tempo > span { background: var(--vidas); }
+
+/* A mão. O tamanho da pedra chega pronto do componente (`--mao-pedra`), que
+   decide entre uma e duas linhas. A altura mínima é a de uma linha: bater
+   (mão vazia) não faz a bandeja encolher nem o feltro pular.
+   O respiro de cima é o voo da pedra escolhida (sobe 13 px). */
 .mao {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  margin: 0 auto;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  align-content: flex-end;
   gap: 8px;
-  padding: 10px 4px 4px;
+  min-height: calc(var(--mao-pedra, 40px) * 2 + 14px);
+  padding: 12px 0 2px;
+}
+/* Quem comprou muito: duas linhas, e rolagem por dentro se nem assim couber. */
+.mao--duas {
+  row-gap: 12px;
+  max-height: calc(var(--mao-pedra, 34px) * 4 + 12px + 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: 14px;
 }
 
-@keyframes vez-pulsa {
-  0%, 100% { box-shadow: 0 0 0 2px var(--acento), 0 0 14px 2px rgba(145, 132, 217, 0.45); }
-  50% { box-shadow: 0 0 0 2px rgba(145, 132, 217, 0.4), 0 0 4px 0 rgba(145, 132, 217, 0.1); }
-}
-.na-vez { animation: vez-pulsa 1.4s ease-in-out infinite; }
+/* Quem assiste: no lugar da mão, o jogador de baixo e o recado. */
+.bandeja--assistindo { flex-direction: row; align-items: center; gap: var(--e-3); padding: var(--e-2) var(--e-3) var(--e-2) var(--e-2); }
+.bandeja--assistindo::after { content: none; }
+.bandeja--assistindo .assento { position: relative; flex: none; max-width: 46%; }
+.bandeja-assistindo-texto { min-width: 0; display: flex; align-items: center; gap: var(--e-2); color: var(--texto-fraco); font-size: var(--tipo-legenda); line-height: 1.35; }
 
-@media (prefers-reduced-motion: reduce) {
-  .na-vez { animation-name: none; box-shadow: 0 0 0 2px var(--acento); }
-}
+/* ── 6. Painéis sobre o feltro ─────────────────────────────────────────── */
 
-/* A mesa abre em tela larga: feltro e chat lado a lado. */
-@media (min-width: 900px) {
-  .casca--mesa { max-width: 1080px; }
-  .mesa-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 320px;
-    align-items: start;
-    gap: 16px;
-  }
-  .mesa-lateral {
-    position: sticky;
-    top: 12px;
-    max-height: calc(100dvh - 24px);
-    overflow-y: auto;
-  }
+/* `components/mesa/Paineis.tsx`: pausa, fim da mão, fim da partida. O véu
+   escurece e desfoca a mesa (ela continua lá, reconhecível); o painel é um
+   cartão centrado que rola por dentro quando o feltro é baixo. */
+.mesa-veu {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: var(--e-3);
+  background: rgba(4, 6, 12, 0.6);
+  -webkit-backdrop-filter: blur(5px) saturate(0.8);
+  backdrop-filter: blur(5px) saturate(0.8);
+  animation: fundo-escurece var(--dur-lenta) ease-out;
 }
+.mesa-veu--forte { background: rgba(4, 6, 12, 0.72); }
 
-/* No celular o chat mora numa gaveta; no desktop, ao lado da mesa. */
+.painel {
+  width: 100%;
+  max-width: 400px;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--e-3);
+  padding: var(--e-4);
+  border-radius: var(--r-lg);
+  background: var(--superficie);
+  box-shadow: inset 0 0 0 1px var(--linha-suave), var(--realce-topo), var(--sombra-4);
+  text-align: center;
+  animation: gaveta-surge var(--dur-lenta) var(--curva-sai);
+}
+.painel-titulo { display: flex; flex-direction: column; align-items: center; gap: var(--e-1); max-width: 100%; }
+.painel-titulo > strong { text-wrap: balance; }
+.painel-acoes { width: 100%; display: flex; flex-direction: column; gap: var(--e-2); }
+.painel-nota { color: var(--texto-fraco); font-size: var(--tipo-mini); }
+.painel--pausa { max-width: 340px; padding: var(--e-5) var(--e-4) var(--e-4); }
+
+/* Fim da mão. */
+.painel--mao { max-width: 440px; }
+.painel-pontos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 6px;
+  color: var(--tom-alerta);
+  font-size: var(--tipo-legenda);
+  font-weight: var(--peso-medio);
+}
+.painel-pontos > strong { font-size: 26px; line-height: 1.1; letter-spacing: -0.02em; }
+.painel-sem-pontos { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--texto-fraco); font-size: var(--tipo-legenda); }
+
+/* As pedras que sobraram na mão de cada um, com a soma. Nome à esquerda,
+   pedras encostadas na soma; se forem muitas, quebram dentro da própria
+   coluna, sem empurrar o nome. */
+.sobras { width: 100%; list-style: none; display: flex; flex-direction: column; gap: var(--e-1); text-align: left; }
+.sobra {
+  display: grid;
+  grid-template-columns: 24px minmax(0, auto) minmax(0, 1fr) 26px;
+  align-items: center;
+  gap: 5px var(--e-2);
+  min-height: 40px;
+  padding: 6px 10px 6px 7px;
+  border-radius: var(--r-md);
+  border-left: 3px solid var(--equipe, transparent);
+  background: var(--poco);
+}
+.sobra-nome { max-width: 104px; min-width: 0; display: flex; align-items: center; gap: 5px; font-size: var(--tipo-legenda); font-weight: var(--peso-medio); }
+.sobra-nome > svg { color: var(--tom-alerta); }
+.sobra-pedras { grid-column: 3; grid-row: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; }
+.sobra-soma { grid-column: 4; grid-row: 1; text-align: right; color: var(--texto-medio); font-size: var(--tipo-corpo); font-weight: var(--peso-forte); }
+.sobra--vencedor {
+  background: linear-gradient(90deg, rgba(224, 163, 58, 0.2), rgba(224, 163, 58, 0.05) 70%), var(--poco);
+  box-shadow: inset 0 0 0 1px rgba(224, 163, 58, 0.32);
+}
+.sobra--vencedor .sobra-nome { color: var(--tom-alerta); font-weight: var(--peso-forte); }
+@media (min-width: 700px) { .sobra-nome { max-width: 160px; } }
+
+.painel-proxima { width: 100%; display: flex; flex-direction: column; gap: 6px; color: var(--texto-fraco); font-size: var(--tipo-mini); }
+
+/* Fim da partida: comemoração contida. O troféu num disco dourado, quem
+   venceu ao lado, o placar final em ordem e as ações em hierarquia. */
+.painel--final { max-width: 380px; gap: var(--e-4); padding: var(--e-5) var(--e-4) var(--e-4); }
+.painel--vitoria { background: radial-gradient(120% 55% at 50% 0%, rgba(224, 163, 58, 0.17), transparent 72%), var(--superficie); }
+.final-topo { display: flex; align-items: center; justify-content: center; gap: var(--e-3); }
+.final-trofeu { width: 56px; height: 56px; }
+.final-trofeu.emblema--alerta { box-shadow: 0 0 0 6px rgba(224, 163, 58, 0.09), 0 0 30px rgba(224, 163, 58, 0.28); }
+.final-vencedores { display: flex; }
+.final-vencedores > .avatar + .avatar { margin-left: -8px; }
+.final-vencedores > .avatar { box-shadow: 0 0 0 2px var(--superficie), 0 2px 6px rgba(0, 0, 0, 0.5); }
+
+.final-placar { width: 100%; list-style: none; display: flex; flex-direction: column; gap: var(--e-1); text-align: left; }
+.final-linha {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  min-height: 42px;
+  padding: 6px 12px 6px 9px;
+  border-radius: var(--r-md);
+  border-left: 3px solid var(--equipe, transparent);
+  background: var(--poco);
+}
+.final-posicao { flex: none; width: 20px; color: var(--texto-apagado); font-size: var(--tipo-mini); font-weight: var(--peso-forte); }
+.final-avatares { flex: none; display: flex; }
+.final-avatares > .avatar + .avatar { margin-left: -6px; }
+.final-nome { flex: 1 1 0; font-size: 14px; font-weight: var(--peso-medio); }
+.final-pontos { flex: none; font-size: var(--tipo-subtitulo); color: var(--texto-medio); }
+.final-linha--primeiro {
+  background: linear-gradient(90deg, rgba(224, 163, 58, 0.2), rgba(224, 163, 58, 0.05) 70%), var(--poco);
+  box-shadow: inset 0 0 0 1px rgba(224, 163, 58, 0.32);
+}
+.final-linha--primeiro .final-posicao,
+.final-linha--primeiro .final-pontos { color: var(--tom-alerta); }
+.final-linha--primeiro .final-nome { font-weight: var(--peso-forte); }
+.final-espera { display: flex; align-items: center; justify-content: center; gap: var(--e-2); padding: var(--e-2) 0; color: var(--texto-fraco); font-size: var(--tipo-legenda); }
+
+/* ── 7. Menu ───────────────────────────────────────────────────────────── */
+
+.menu-mesa { display: flex; flex-direction: column; gap: var(--e-4); padding-bottom: var(--e-1); }
+.menu-secao { display: flex; flex-direction: column; gap: var(--e-2); }
+.menu-placar,
+.menu-historico {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  background: var(--poco);
+  box-shadow: var(--sombra-poco), inset 0 0 0 1px var(--linha-suave);
+}
+.menu-placar > li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 14px 6px 11px; border-left: 3px solid var(--equipe, transparent); }
+.menu-placar > li:first-child { border-top-left-radius: 12px; }
+.menu-placar > li:last-child { border-bottom-left-radius: 12px; }
+.menu-placar > li + li { box-shadow: 0 -1px 0 var(--linha-suave); }
+.menu-placar strong { font-size: var(--tipo-subtitulo); }
+.menu-placar-avatares { flex: none; display: flex; }
+.menu-placar-avatares > .avatar + .avatar { margin-left: -6px; }
+.menu-historico { gap: 6px; padding: 10px 14px; color: var(--texto-fraco); font-size: var(--tipo-legenda); line-height: 1.35; }
+.menu-historico > li:first-child { color: var(--texto); font-weight: var(--peso-medio); }
+.menu-acoes { display: flex; flex-direction: column; gap: var(--e-2); }
+.menu-acao { width: 100%; justify-content: flex-start; gap: var(--e-3); }
+.menu-nota { color: var(--texto-fraco); font-size: var(--tipo-mini); }
+
+/* ── 8. Chat lateral e telas largas ────────────────────────────────────── */
+
+/* No celular e no tablet em pé o chat mora numa gaveta; a partir de 900 px
+   tem coluna própria, de altura cheia, e o botão do topo some. */
 .mesa-lateral { display: none; }
+
+@media (min-width: 700px) {
+  .casca--mesa { --casca-pad-x: var(--e-3); --casca-pad-topo: var(--e-3); --casca-pad-base: var(--e-3); --avisos-topo: 124px; }
+  .mesa-principal { gap: var(--e-3); }
+  .bandeja { padding: var(--e-3) var(--e-3) 12px; }
+  .bandeja::after { left: 14px; right: 14px; bottom: 8px; }
+  .placar-pontos { font-size: 23px; }
+  .placar-rotulo { font-size: var(--tipo-legenda); }
+  .placar-meta { font-size: var(--tipo-mini); }
+  .feltro-pe { left: 16px; right: 16px; bottom: 14px; }
+}
+
 @media (min-width: 900px) {
-  .mesa-lateral { display: block; }
+  .casca--mesa {
+    --mesa-lateral: 320px;
+    /* Os avisos centram no feltro, não na janela: a coluna do chat (e a sobra
+       de uma tela muito larga) sai da conta. */
+    --avisos-esquerda: max(0px, (100vw - 1680px) / 2);
+    --avisos-direita: calc(var(--avisos-esquerda) + var(--mesa-lateral) + var(--e-3));
+  }
+  .mesa-layout { grid-template-columns: minmax(0, 1fr) var(--mesa-lateral); }
+  .mesa-lateral { min-height: 0; display: flex; flex-direction: column; }
+  .mesa-chat-lateral { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--e-3); padding: var(--e-3); }
+  .mesa-chat-lateral > .rotulo { padding: 2px var(--e-1) 0; }
   .mesa-chat-botao { display: none; }
+}
+
+@media (min-width: 1200px) {
+  .casca--mesa { --mesa-lateral: 360px; --casca-pad-x: var(--e-4); --casca-pad-topo: var(--e-4); --casca-pad-base: var(--e-4); --avisos-topo: 132px; }
+  .mesa-layout { gap: var(--e-4); }
+  .casca--mesa { --avisos-direita: calc(var(--avisos-esquerda) + var(--mesa-lateral) + var(--e-4)); }
+}
+
+/* ── 9. Movimento reduzido ─────────────────────────────────────────────── */
+
+/* O bloco geral de `estilos.css` já encurta tudo; aqui só se desligam os
+   pulsos, que parados no primeiro quadro continuam dizendo "é a vez" (o anel
+   está na regra base, fora da animação). */
+@media (prefers-reduced-motion: reduce) {
+  .assento--na-vez, .bandeja--vez, .bandeja--urgente { animation-name: none; }
 }
