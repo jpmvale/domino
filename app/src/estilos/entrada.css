@@ -1,1 +1,780 @@
-/* Tela inicial e lobby. */
+/*
+ * A porta de entrada (Home) e a sala de espera (Lobby).
+ *
+ * Tudo aqui se apoia nos tokens e nas peças de `estilos.css`; o que é só
+ * destas duas telas mora neste arquivo.
+ *
+ *   1. Lobby — casca e esqueleto
+ *   2. Lobby — cabeçalho e convite
+ *   3. Lobby — a mesinha e os assentos
+ *   4. Lobby — regras da partida
+ *   5. Lobby — barra de ação
+ *   6. Lobby — conversa e gaveta de opções
+ *   7. Home — esqueleto e herói
+ *   8. Home — identidade e seletor de avatar
+ *   9. Home — ações, convite e rodapé
+ */
+
+/* ── 1. Lobby — casca e esqueleto ─────────────────────────────────────── */
+
+/* A barra de ação encosta no pé da tela: é ela que cuida do respiro de baixo
+   (e da área segura), não a casca. */
+.casca--lobby { --casca-largura: 560px; --casca-pad-base: 0px; }
+
+.lobby {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-4);
+  /* Enche a tela mesmo com pouca coisa, para a barra pousar embaixo. */
+  min-height: calc(
+    100dvh - var(--casca-pad-topo) - var(--casca-pad-base)
+    - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
+}
+/* O agrupamento só existe para o JSX; quem distribui é `.lobby`. */
+.lobby-corpo { display: contents; }
+.lobby-principal { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--e-4); min-width: 0; }
+.lobby-quadros { display: flex; flex-direction: column; gap: var(--e-4); min-width: 0; }
+
+/* Desktop: a mesa e as regras à esquerda, a conversa numa coluna de altura
+   cheia à direita. O limite casa com `TELA_LARGA` em `Lobby.tsx`. */
+@media (min-width: 900px) {
+  .casca--lobby { --casca-largura: 1200px; --casca-pad-x: var(--e-5); --casca-pad-base: var(--e-6); }
+  .lobby {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    grid-template-rows: auto 1fr;
+    column-gap: var(--e-5);
+    row-gap: var(--e-5);
+  }
+  .lobby-topo { grid-column: 1; grid-row: 1; }
+  .lobby-principal { grid-column: 1; grid-row: 2; gap: var(--e-5); }
+}
+@media (min-width: 1160px) {
+  /* Mesa e regras lado a lado. A mesa é a protagonista: estica até a barra
+     de ação (com teto, para não virar um corredor em monitor alto) e os
+     lugares continuam em volta do tampo, que é quem cresce. */
+  .lobby-quadros {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--e-5);
+  }
+  .lobby-mesa { align-self: stretch; }
+  .mesinha { flex: 1 1 auto; grid-template-rows: auto minmax(0, 1fr) auto; max-height: 620px; }
+  .mesinha > .lugar--esq, .mesinha > .lugar--dir { align-self: center; }
+}
+
+/* ── 2. Lobby — cabeçalho e convite ───────────────────────────────────── */
+
+.lobby-topo { display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); }
+.lobby-sala { display: flex; flex-direction: column; min-width: 0; }
+
+/* O código é o que se dita por telefone: grande, espaçado, e toca para copiar. */
+.lobby-codigo {
+  min-height: 36px;
+  padding: 0;
+  gap: var(--e-2);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--texto);
+}
+.lobby-codigo > strong {
+  font-size: 26px;
+  line-height: 1.15;
+  letter-spacing: 0.16em;
+  font-variant-numeric: tabular-nums;
+}
+.lobby-codigo > svg { color: var(--texto-apagado); transition: color var(--dur-rapida) ease-out; }
+@media (hover: hover) { .lobby-codigo:hover > svg { color: var(--texto); } }
+
+.lobby-topo-acoes { flex: none; display: flex; align-items: center; gap: 6px; }
+.lobby-topo-botao { padding: 0 var(--e-3); gap: 6px; font-size: 14px; }
+.lobby-topo-botao > svg { color: var(--texto-fraco); }
+.lobby-topo-chat { position: relative; }
+/* No aparelho estreito, o texto basta: os ícones cedem a largura ao código. */
+@media (max-width: 379px) {
+  .lobby-topo-botao > svg { display: none; }
+  .lobby-codigo > strong { font-size: 24px; }
+}
+
+.lobby-convite { display: flex; gap: var(--e-2); }
+.lobby-convite > button { min-height: 48px; }
+.lobby-convite > .botao-icone { width: 48px; min-width: 48px; height: 48px; }
+/* O retorno de "copiei" fica onde o dedo está: o ícone vira um check verde. */
+.lobby-codigo[data-copiado] > svg,
+.lobby-convite > [data-copiado] > svg { color: var(--tom-ok); }
+@media (min-width: 900px) {
+  /* Na tela larga o convite sobe para o cabeçalho, separado das ações de
+     canto por um fio. */
+  .lobby-topo-acoes { gap: var(--e-2); }
+  .lobby-topo .lobby-convite {
+    margin-right: var(--e-2);
+    padding-right: var(--e-4);
+    box-shadow: 1px 0 0 var(--linha-suave);
+  }
+  .lobby-topo .lobby-convite > button { min-height: var(--toque); }
+  .lobby-topo .lobby-convite > .cresce { flex: none; padding: 0 var(--e-5); }
+  .lobby-topo .lobby-convite > .botao-icone { width: var(--toque); min-width: var(--toque); height: var(--toque); }
+}
+
+/* ── 3. Lobby — a mesinha e os assentos ───────────────────────────────── */
+
+.lobby-mesa { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.lobby-mesa-cabeca,
+.lobby-regras-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--e-1) var(--e-3);
+}
+.lobby-mesa-cabeca { padding: 0 var(--e-1); }
+.lobby-legenda {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--texto-fraco);
+  font-size: var(--tipo-mini);
+  line-height: 1.3;
+}
+.lobby-nota {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0 var(--e-1);
+  color: var(--texto-fraco);
+  font-size: var(--tipo-legenda);
+}
+.lobby-nota > svg { margin-top: 1px; }
+
+/*
+ * A mesa vista de cima, no mesmo feltro da partida (grão + vinheta + moldura;
+ * a classe `.feltro` fica só para a mesa de jogo). Os quatro lugares ficam em
+ * cruz: alto e baixo deitados, lados em pé — quem está de frente é parceiro.
+ */
+.mesinha {
+  --m-vao: 8px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas:
+    'topo topo topo'
+    'esq centro dir'
+    'base base base';
+  gap: var(--m-vao);
+  padding: 14px;
+  border-radius: var(--r-xl);
+}
+/* O feltro em si (grão, luz no meio, moldura de madeira escura) é o mesmo no
+   herói da tela inicial. */
+.mesinha,
+.home-heroi {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse 85% 75% at 50% 46%, #1b4268 0%, var(--feltro-claro) 38%, var(--feltro-escuro) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 0 0 4px #0c1524,
+    inset 0 0 0 5px rgba(0, 0, 0, 0.55),
+    inset 0 6px 18px rgba(0, 0, 0, 0.35),
+    inset 0 0 60px rgba(2, 8, 18, 0.45),
+    var(--sombra-2);
+}
+.lugar--topo { grid-area: topo; }
+.lugar--dir { grid-area: dir; }
+.lugar--base { grid-area: base; }
+.lugar--esq { grid-area: esq; }
+.lugar--topo, .lugar--base { justify-self: center; width: min(100%, 340px); }
+
+/* O tampo: duas pedras no meio, só para dizer "mesa". Em duplas, ganha as
+   duas linhas que ligam quem joga junto. */
+.mesinha-tampo {
+  grid-area: centro;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 68px;
+}
+.mesinha-tampo > svg { position: relative; z-index: 1; }
+.mesinha[data-duplas] .mesinha-tampo::before,
+.mesinha[data-duplas] .mesinha-tampo::after {
+  content: '';
+  position: absolute;
+  border-radius: 1px;
+  opacity: 0.75;
+}
+.mesinha[data-duplas] .mesinha-tampo::before {
+  left: calc(50% - 1px);
+  top: calc(-1 * var(--m-vao));
+  bottom: calc(-1 * var(--m-vao));
+  width: 2px;
+  background: var(--avatar-sky);
+}
+.mesinha[data-duplas] .mesinha-tampo::after {
+  top: calc(50% - 1px);
+  left: calc(-1 * var(--m-vao));
+  right: calc(-1 * var(--m-vao));
+  height: 2px;
+  background: var(--avatar-orange);
+}
+
+/* Um lugar ocupado: emblema escuro pousado no feltro, como na partida. */
+.assento-lobby {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 62px;
+  padding: var(--e-2) var(--e-1) var(--e-2) 10px;
+  border-radius: var(--r-lg);
+  background: rgba(8, 11, 20, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.assento-lobby[data-eu] {
+  background: rgba(20, 20, 40, 0.78);
+  box-shadow: inset 0 0 0 1.5px rgba(181, 171, 252, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.assento-lobby[data-dupla='a'] { --cor-dupla: var(--avatar-sky); }
+.assento-lobby[data-dupla='b'] { --cor-dupla: var(--avatar-orange); }
+/* A cor da dupla na beira que olha para o centro, onde a linha encosta. */
+.assento-lobby[data-dupla]::after {
+  content: '';
+  position: absolute;
+  border-radius: 2px;
+  background: var(--cor-dupla);
+}
+.assento-lobby[data-dupla].lugar--topo::after { left: 30%; right: 30%; bottom: 0; height: 3px; }
+.assento-lobby[data-dupla].lugar--base::after { left: 30%; right: 30%; top: 0; height: 3px; }
+.assento-lobby[data-dupla].lugar--esq::after { top: 30%; bottom: 30%; right: 0; width: 3px; }
+.assento-lobby[data-dupla].lugar--dir::after { top: 30%; bottom: 30%; left: 0; width: 3px; }
+
+.assento-lobby-avatar { position: relative; flex: none; line-height: 0; }
+.assento-lobby-marca {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #333c4f;
+  color: var(--texto-medio);
+  box-shadow: 0 0 0 2px #0a0e19;
+}
+.assento-lobby[data-pronto] .assento-lobby-marca { background: var(--nota-alta); color: #04150d; }
+
+.assento-lobby-texto { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+/* Duas linhas antes de cortar: 16 letras cabem inteiras até no lugar em pé. */
+.assento-lobby-nome {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--tipo-corpo);
+  font-weight: var(--peso-forte);
+  line-height: 1.25;
+}
+.assento-lobby-coroa { display: inline; margin-left: 5px; vertical-align: -2px; color: var(--tom-alerta); }
+.assento-lobby-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--e-2);
+  color: var(--texto-fraco);
+  font-size: var(--tipo-mini);
+  line-height: 1.45;
+}
+.assento-lobby-sub > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.assento-lobby-estado { font-weight: var(--peso-medio); }
+.assento-lobby[data-pronto] .assento-lobby-estado { color: var(--tom-ok); }
+.assento-lobby-caiu { color: var(--tom-alerta); }
+.assento-lobby-opcoes { color: var(--texto-fraco); }
+
+/* Os lugares dos lados ficam em pé: avatar em cima, nome centrado embaixo. */
+.assento-lobby.lugar--esq,
+.assento-lobby.lugar--dir {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--e-2);
+  padding: 14px var(--e-2) 10px;
+  text-align: center;
+}
+.assento-lobby.lugar--esq > .assento-lobby-texto,
+.assento-lobby.lugar--dir > .assento-lobby-texto { flex: none; width: 100%; }
+.assento-lobby.lugar--esq .assento-lobby-sub,
+.assento-lobby.lugar--dir .assento-lobby-sub { justify-content: center; }
+.assento-lobby.lugar--esq > .assento-lobby-opcoes,
+.assento-lobby.lugar--dir > .assento-lobby-opcoes { position: absolute; top: 2px; right: 2px; }
+
+/* Lugar vago: um convite, não um buraco. Tocar chama alguém. */
+.lugar-vago {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-width: 0;
+  min-height: 62px;
+  padding: var(--e-2) var(--e-3) var(--e-2) 10px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.24);
+  border-radius: var(--r-lg);
+  background: rgba(8, 11, 20, 0.24);
+  color: var(--texto);
+  font-weight: var(--peso-medio);
+  text-align: left;
+}
+@media (hover: hover) {
+  .lugar-vago:hover:not(:disabled) { background: rgba(8, 11, 20, 0.45); border-color: rgba(181, 171, 252, 0.6); }
+}
+.lugar-vago-mais {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--acento-claro);
+}
+.lugar-vago-texto { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.lugar-vago-titulo { font-size: 14px; }
+.lugar-vago-acao { color: var(--acento-claro); font-size: var(--tipo-mini); font-weight: var(--peso-forte); }
+.lugar-vago.lugar--esq,
+.lugar-vago.lugar--dir {
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--e-2);
+  min-height: 118px;
+  padding: var(--e-3) var(--e-2);
+  text-align: center;
+}
+
+/* Tela larga: sobra feltro, então a mesa cresce — respiro, avatar e tampo. */
+@media (min-width: 900px) {
+  .mesinha { --m-vao: 12px; padding: 22px; }
+  .lugar--topo, .lugar--base { width: min(100%, 380px); }
+  .mesinha-tampo { min-width: 120px; min-height: 148px; gap: 3px; }
+  .assento-lobby { min-height: 78px; gap: var(--e-3); padding: 10px var(--e-2) 10px var(--e-3); }
+  .assento-lobby-nome { font-size: 16px; }
+  .assento-lobby-sub { font-size: var(--tipo-legenda); }
+  .assento-lobby-marca { width: 22px; height: 22px; }
+  .lugar-vago { min-height: 78px; padding-left: var(--e-3); }
+  .assento-lobby.lugar--esq, .assento-lobby.lugar--dir { padding: 18px var(--e-3) 14px; }
+  .lugar-vago.lugar--esq, .lugar-vago.lugar--dir { min-height: 148px; }
+}
+
+/* Chamar um bot: a dificuldade e o botão numa linha só. */
+.lobby-bot { display: flex; align-items: center; gap: var(--e-2); }
+.lobby-bot-rotulo {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: var(--e-1);
+  color: var(--texto-medio);
+  font-size: var(--tipo-legenda);
+}
+.lobby-bot-nivel { flex: 1 1 0; min-width: 0; }
+.lobby-bot > button { flex: none; white-space: nowrap; }
+@media (max-width: 519px) {
+  .lobby-bot-rotulo > span { display: none; }
+}
+
+/* ── 4. Lobby — regras da partida ─────────────────────────────────────── */
+
+.lobby-regras { display: flex; flex-direction: column; gap: var(--e-4); min-width: 0; }
+.lobby-regras-bloco { display: flex; flex-direction: column; gap: var(--e-2); }
+.lobby-regras-bloco > p { text-wrap: pretty; }
+.lobby-meta-cabeca { display: flex; align-items: baseline; justify-content: space-between; gap: var(--e-3); white-space: nowrap; }
+/* Cinco metas cabem até em 360 px; se um dia não couberem, rola de lado em
+   vez de quebrar. */
+.lobby-meta { overflow-x: auto; scrollbar-width: none; }
+.lobby-meta > button { min-width: 44px; }
+
+.lobby-interruptores { display: flex; flex-direction: column; margin: calc(-1 * var(--e-1)) 0; }
+.lobby-interruptores > label { padding: 10px 0; }
+.lobby-interruptores > label + label { box-shadow: 0 -1px 0 var(--linha-suave); }
+.lobby-interruptor-texto { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.35; }
+
+/* A ficha de quem não escolhe: rótulo à esquerda, valor escrito à direita. */
+.lobby-ficha { display: flex; flex-direction: column; margin: calc(-1 * var(--e-2)) 0; }
+.lobby-ficha > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px var(--e-4);
+  padding: 10px 0;
+}
+.lobby-ficha > div + div { box-shadow: 0 -1px 0 var(--linha-suave); }
+.lobby-ficha dt { color: var(--texto-medio); }
+.lobby-ficha dd { text-align: right; }
+.lobby-ficha-modo > dd { display: contents; }
+.lobby-ficha-modo > dd > .fraco { flex: 1 0 100%; text-align: left; text-wrap: pretty; }
+.lobby-sim { display: inline-flex; align-items: center; gap: var(--e-1); color: var(--tom-ok); font-weight: var(--peso-forte); }
+.lobby-nao { color: var(--texto-fraco); font-weight: var(--peso-medio); }
+
+/* ── 5. Lobby — barra de ação ─────────────────────────────────────────── */
+
+/*
+ * `sticky`, não `fixed`: gruda no pé da tela enquanto há o que rolar e, no
+ * fim, pousa depois do conteúdo — nada fica escondido atrás dela. Sangra até
+ * as bordas da tela (margens negativas iguais ao respiro da casca) e paga a
+ * área segura de baixo.
+ */
+.lobby-barra {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: auto calc(-1 * (var(--casca-pad-x) + env(safe-area-inset-right, 0px)))
+    calc(-1 * env(safe-area-inset-bottom, 0px))
+    calc(-1 * (var(--casca-pad-x) + env(safe-area-inset-left, 0px)));
+  padding:
+    var(--e-2)
+    calc(var(--casca-pad-x) + env(safe-area-inset-right, 0px))
+    calc(var(--e-3) + env(safe-area-inset-bottom, 0px))
+    calc(var(--casca-pad-x) + env(safe-area-inset-left, 0px));
+  background: rgba(8, 11, 20, 0.84);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: 0 -1px 0 var(--linha-suave), 0 -12px 24px -12px rgba(0, 0, 0, 0.6);
+}
+.lobby-barra-estado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2);
+  min-height: 36px;
+}
+.lobby-barra-estado > p { min-width: 0; color: var(--texto-medio); font-size: var(--tipo-legenda); line-height: 1.35; text-wrap: balance; }
+.lobby-barra-estado > button { flex: none; margin-right: calc(-1 * var(--e-2)); }
+.lobby-barra-acoes { display: flex; gap: var(--e-2); }
+.lobby-barra-acoes > button { flex: 1 1 0; min-width: 0; padding: 0 var(--e-3); white-space: nowrap; }
+.lobby-barra-acoes > .lobby-barra-menor { flex: 0 0 auto; }
+
+@media (min-width: 900px) {
+  /* No desktop a barra é o rodapé da coluna principal: um cartão, com o
+     estado de um lado e os botões do outro. */
+  .lobby-barra {
+    bottom: var(--casca-pad-base);
+    flex-direction: row;
+    align-items: center;
+    gap: var(--e-4);
+    margin: auto 0 0;
+    padding: var(--e-3) var(--e-3) var(--e-3) var(--e-4);
+    border-radius: var(--r-lg);
+    background: rgba(19, 26, 38, 0.88);
+    box-shadow: var(--elev-2), inset 0 0 0 1px var(--linha-suave);
+  }
+  .lobby-barra-estado { flex: 1 1 0; min-width: 0; }
+  .lobby-barra-estado > button { margin-right: 0; }
+  .lobby-barra-acoes { flex: none; }
+  .lobby-barra-acoes > button { flex: 0 0 auto; min-width: 180px; padding: 0 var(--e-5); }
+}
+
+/* ── 6. Lobby — conversa e gaveta de opções ───────────────────────────── */
+
+.lobby-conversa {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+  position: sticky;
+  top: var(--casca-pad-topo);
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  height: calc(100dvh - var(--casca-pad-topo) - var(--casca-pad-base));
+  min-height: 320px;
+}
+
+.lobby-opcoes { display: flex; flex-direction: column; gap: var(--e-4); padding-bottom: var(--e-2); }
+.lobby-opcoes-grupo { display: flex; flex-direction: column; gap: var(--e-2); }
+.lobby-opcao { justify-content: flex-start; gap: 10px; min-height: 52px; padding: 0 var(--e-3); text-align: left; }
+
+/* ── 7. Home — esqueleto e herói ──────────────────────────────────────── */
+
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-4);
+  /* Enche a tela para o rodapé pousar embaixo. */
+  min-height: calc(
+    100dvh - var(--casca-pad-topo) - var(--casca-pad-base)
+    - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
+}
+.home-entrada { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--e-4); min-width: 0; }
+
+/*
+ * O herói: um pedaço de mesa com uma partida andando e a marca pousada no pé
+ * do feltro. As pedras são as mesmas da partida (`Pedra`), postas numa grade
+ * de meia-pedra (`--u`) que acompanha a largura do feltro.
+ */
+.home-heroi {
+  --u: 22px;
+  --vao: 2px;
+  position: relative;
+  flex: none;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-4);
+  padding: var(--e-5) var(--e-4) var(--e-4);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+}
+/* `cqw` é resolvido em quem USA a variável (as pedras, dentro do feltro):
+   100cqw já é a largura útil do herói, sem o respiro. */
+@supports (width: 1cqw) {
+  .home-heroi { --u: min(34px, calc(100cqw / 13.5)); }
+}
+/* Escurece o pé do feltro, onde a marca se apoia. */
+.home-heroi::before {
+  content: '';
+  position: absolute;
+  inset: 40% 0 0;
+  background: linear-gradient(to top, rgba(4, 9, 18, 0.62), rgba(4, 9, 18, 0));
+  pointer-events: none;
+}
+.home-pedras {
+  position: relative;
+  flex: none;
+  align-self: center;
+  width: calc(13 * var(--u));
+  height: calc(2 * var(--u));
+}
+.home-pedra {
+  position: absolute;
+  left: calc(var(--x) * var(--u) + var(--vao) / 2);
+  top: calc(var(--y) * var(--u) + var(--vao) / 2);
+  width: calc(var(--u) - var(--vao));
+  height: calc(2 * var(--u) - var(--vao));
+}
+.home-pedra[data-deitada] { width: calc(2 * var(--u) - var(--vao)); height: calc(var(--u) - var(--vao)); }
+.home-pedra > svg { display: block; width: 100%; height: 100%; }
+/* A fileira que dobra a esquina só entra onde há altura sobrando. */
+.home-pedra--extra { display: none; }
+@media (min-height: 760px) {
+  .home-pedras { height: calc(4 * var(--u)); }
+  .home-pedra--extra { display: block; }
+}
+
+.home-monte {
+  display: none;
+  position: absolute;
+  width: calc(3.7 * var(--u));
+  height: calc(2.7 * var(--u));
+}
+.home-monte > .home-pedra { transform: rotate(var(--giro)); filter: drop-shadow(0 3px 3px rgba(2, 6, 14, 0.5)); }
+
+.home-marca { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.home-marca > h1 {
+  font-size: clamp(40px, 12.5vw, 52px);
+  font-weight: 750;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  text-shadow: 0 2px 12px rgba(2, 6, 14, 0.5);
+}
+.home-marca > p { color: var(--texto-medio); font-size: var(--tipo-legenda); line-height: 1.4; }
+
+/* ── 8. Home — identidade e seletor de avatar ─────────────────────────── */
+
+.home-identidade {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  padding: var(--e-4);
+  border: 1px solid var(--linha-suave);
+  border-radius: var(--r-lg);
+  background: var(--superficie);
+  box-shadow: var(--elev-1);
+}
+.home-quem { display: flex; align-items: center; gap: var(--e-3); }
+
+/* O avatar é o botão; o lápis no canto diz que dá para trocar. */
+button.home-avatar {
+  position: relative;
+  flex: none;
+  min-height: 0;
+  padding: 0;
+  border-radius: 17px;
+  background: none;
+  line-height: 0;
+}
+.home-avatar-lapis {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--superficie-2);
+  color: var(--texto);
+  box-shadow: 0 0 0 2px var(--superficie), inset 0 0 0 1px var(--linha-forte);
+  transition: background-color var(--dur-rapida) ease-out, color var(--dur-rapida) ease-out;
+}
+.home-avatar[aria-expanded='true'] > .home-avatar-lapis {
+  background: var(--acento);
+  color: var(--sobre-acento);
+  box-shadow: 0 0 0 2px var(--superficie);
+}
+@media (hover: hover) {
+  .home-avatar:hover > .home-avatar-lapis { background: var(--tom-acento-fundo); color: var(--tom-acento); }
+}
+input.home-apelido { min-height: 52px; padding: 0 var(--e-4); font-size: 17px; font-weight: var(--peso-medio); }
+input.home-apelido[aria-invalid='true']:not(:focus-visible) { border-color: var(--tom-alerta); }
+
+.home-dica {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
+  color: var(--texto-fraco);
+  font-size: var(--tipo-legenda);
+  line-height: 1.35;
+}
+.home-dica[data-tom='alerta'] { color: var(--tom-alerta); }
+.home-dica > svg { flex: none; }
+
+.home-seletor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  padding-top: var(--e-3);
+  box-shadow: 0 -1px 0 var(--linha-suave);
+}
+.home-emojis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.home-emojis > button {
+  min-height: var(--toque);
+  padding: 0;
+  background: var(--poco);
+  box-shadow: inset 0 0 0 1px var(--linha-suave);
+  color: var(--texto);
+  font-size: 22px;
+  line-height: 1;
+}
+.home-emojis > button[aria-pressed='true'] {
+  background: var(--tom-acento-fundo);
+  box-shadow: inset 0 0 0 2px var(--acento-claro);
+}
+/* As cores: uma ficha cheia por cor. A escolhida ganha anel E marca — a cor
+   nunca diz sozinha qual é a selecionada. */
+.home-cores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.home-cores > button {
+  min-height: var(--toque);
+  padding: 0;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 55%, rgba(0, 0, 0, 0.12)),
+    var(--cor);
+  color: #10121c;
+}
+.home-cores > button[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--superficie), 0 0 0 4px var(--texto); }
+@media (hover: hover) {
+  .home-emojis > button:hover:not([aria-pressed='true']) { background: var(--superficie-2); }
+}
+@media (min-width: 480px) {
+  .home-emojis, .home-cores { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+}
+
+/* ── 9. Home — ações, convite e rodapé ────────────────────────────────── */
+
+.home-acoes { display: flex; flex-direction: column; gap: var(--e-3); }
+.home-codigo { display: flex; gap: var(--e-2); }
+.home-codigo > input { flex: 1 1 0; min-width: 0; min-height: 48px; }
+.home-codigo > button { flex: none; min-height: 48px; padding: 0 var(--e-5); }
+
+/* O convite: de quem é a mesa que está chamando, antes de qualquer campo. */
+.home-chamado {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  padding: var(--e-3) var(--e-4) var(--e-3) var(--e-3);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, rgba(145, 132, 217, 0.16), rgba(145, 132, 217, 0.07)), var(--superficie);
+  box-shadow: inset 0 0 0 1px rgba(145, 132, 217, 0.4), var(--sombra-1);
+}
+.home-chamado > .emblema { width: 40px; height: 40px; }
+.home-chamado > p { min-width: 0; color: var(--texto-medio); line-height: 1.35; text-wrap: balance; }
+.home-chamado strong {
+  color: var(--texto);
+  font-size: 17px;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.home-pe {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--e-2);
+  margin-top: auto;
+}
+.home-pe > p { color: var(--texto-apagado); font-size: var(--tipo-mini); }
+
+/* Tablet em pé: a coluna fica no meio da altura, com o rodapé junto do
+   resto — pousado lá embaixo, ficava um vazio entre o código e ele. */
+@media (min-width: 700px) {
+  .home { justify-content: center; }
+  .home-entrada { flex: none; }
+  .home-pe { margin-top: var(--e-2); }
+}
+
+/*
+ * Tela larga: o feltro vira a metade esquerda, de alto a baixo, e a entrada
+ * um painel à direita. A partida do herói ganha a segunda fileira e pedras
+ * maiores.
+ */
+@media (min-width: 900px) {
+  .casca--home { --casca-largura: 1160px; --casca-pad-x: var(--e-6); }
+  .home {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 460px);
+    align-items: stretch;
+    align-content: center;
+    gap: var(--e-6);
+  }
+  .home-heroi {
+    --vao: 3px;
+    justify-content: space-between;
+    min-height: min(580px, calc(100dvh - 2 * var(--e-6)));
+    padding: var(--e-7) var(--e-7) 40px;
+  }
+  /* A fileira girada precisa de folga dos lados: 14 partes, não 13. */
+  @supports (width: 1cqw) {
+    .home-heroi { --u: min(44px, calc(100cqw / 14)); }
+  }
+  /* `margin: auto` centra a partida no feltro que sobra acima da marca. */
+  .home-pedras { height: calc(4 * var(--u)); margin: auto; transform: rotate(-4deg); }
+  .home-pedra--extra { display: block; }
+  .home-monte { display: block; right: var(--e-7); bottom: 40px; }
+  .home-marca { gap: var(--e-3); }
+  .home-marca > h1 { font-size: 84px; }
+  .home-marca > p { font-size: 16px; }
+
+  .home-entrada {
+    flex: none;
+    align-self: center;
+    gap: var(--e-5);
+    padding: var(--e-6);
+    border: 1px solid var(--linha-suave);
+    border-radius: var(--r-xl);
+    background: var(--superficie);
+    box-shadow: var(--elev-3);
+  }
+  /* Dentro do painel a identidade não é outro cartão: só um bloco. */
+  .home-identidade { padding: 0; border: 0; background: none; box-shadow: none; }
+  .home-avatar-lapis { box-shadow: 0 0 0 2px var(--superficie), inset 0 0 0 1px var(--linha-forte); }
+  .home-pe { margin-top: 0; }
+}
